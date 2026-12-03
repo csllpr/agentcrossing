@@ -453,3 +453,21 @@
   background: #dae3f5;
   color: #526688;
 }
+
+.notebook-button,.action-result,.destination-pin {position:absolute;left:clamp(16px,2.8vw,46px);border:1px solid #c4ccae;color:#304736;border-radius:20px;background:#fffceaed;padding:9px 16px;font:650 13px var(--sans)}
+.notebook-button {bottom:105px}
+.destination-pin {bottom:150px}
+.action-result {left:50%;transform:translateX(-50%);bottom:90px;color:#fffdf3;background:#335441ef;border:0;text-align:center;max-width:min(450px,90vw)}
+.field-guide {color:#2f4434;background:#fffdf4;border:1px solid #bcc8af;border-radius:20px;padding:0;width:min(560px,94vw);max-height:min(75dvh,670px);box-shadow:0 12px 48px #19332844}
+.field-guide::backdrop {background:#24392955}
+.field-guide header,.field-guide nav {display:flex;justify-content:space-between;align-items:center;padding:14px 22px 7px;gap:6px}
+.field-guide h2 {margin:0;font:32px var(--serif)}
+.field-guide nav {justify-content:flex-start;border-bottom:1px solid #d5dbc8;flex-wrap:wrap;padding-bottom:12px}
+.field-guide nav [aria-pressed=true] {color:#fffced;background:#355b47}
+.field-guide section {padding:12px 22px;overflow-y:auto;max-height:44dvh}
+.field-guide h3 {margin:8px 0;font-size:15px}
+.field-guide select {padding:6px;border-radius:7px;background:#fffdf7;border:1px solid #b9c6b1}
+.field-guide section button {margin:2px 3px 4px 0;padding:5px 11px;font-size:13px}
+.field-guide .guide-feedback {margin:0;padding:5px 22px 12px;color:#974c2f}
+.pocket-row {border-top:1px solid #e0e2d4;padding:7px 0}
+@media(max-width:900px){.hud-actions {max-width:58%;flex-wrap:wrap;justify-content:flex-end}.hud-actions button{padding:7px 9px}}

@@ -2,12 +2,24 @@ import * as T from 'three';
 import { createModel, animateActor } from './models.js';
 
 export async function residentView(state, project, world) {
-  const character = project.characters.find((c) => c.id === state.characterId);
+  const character = { ...project.characters.find((c) => c.id === state.characterId) };
+  if (state.name) character.name = state.name;
   const asset = (id) => project.assets.find((a) => a.id === id);
-  const [model, tool] = await Promise.all([
-    createModel(asset(character.appearanceAssetId)),
-    createModel(asset(state.toolAssetId)),
-  ]);
+  const model = await createModel(asset(character.appearanceAssetId));
+  const water = await wateringView(state, model, project, world);
+  const bed = world.placements.find((p) => p.id === state.targetId);
+  function update() {
+    model.position.set(state.x, state.y, state.z);
+    model.rotation.y = T.MathUtils.degToRad(state.rotation);
+    animateActor(model, state.mode, world.time, state.progress);
+    water.update();
+  }
+  return { state, character, model, drops: water.drops, bed, update };
+}
+
+export async function wateringView(state, model, project, world) {
+  const asset = project.assets.find(a => a.id === 'watering-can');
+  const tool = asset ? await createModel(asset) : new T.Group();
   (model.userData.grip || model).add(tool);
   const drops = new T.InstancedMesh(
     new T.SphereGeometry(0.037, 7, 6),
@@ -17,11 +29,8 @@ export async function residentView(state, project, world) {
   drops.frustumCulled = false;
   const tip = new T.Vector3(),
     matrix = new T.Matrix4();
-  const bed = world.placements.find((p) => p.id === state.targetId);
   function update() {
-    model.position.set(state.x, state.y, state.z);
-    model.rotation.y = T.MathUtils.degToRad(state.rotation);
-    animateActor(model, state.mode, world.time, state.progress);
+    tool.visible = (world.living ? world.living.equipped(state)?.definitionId : state.toolAssetId) === 'watering-can';
     drops.visible = state.mode === 'watering';
     if (!drops.visible) return;
     tool.localToWorld(tip.set(0.6, 0.56, 0.02));
@@ -36,5 +45,5 @@ export async function residentView(state, project, world) {
     }
     drops.instanceMatrix.needsUpdate = true;
   }
-  return { state, character, model, drops, bed, update };
+  return { drops, update };
 }

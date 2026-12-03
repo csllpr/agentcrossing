@@ -5,7 +5,8 @@ import * as T from 'three';
 import { createModel, animateActor } from './models.js';
 import { landscape, lighting, rendererFor } from './environment.js';
 import { disposeTree } from './geometry.js';
-import { residentView } from './resident-view.js';
+import { mountFieldGuide } from './field-guide.js';
+import { residentView, wateringView } from './resident-view.js';
 import { mountTownMap } from './town-map.js';
 import { townHorizon } from './town-horizon.js';
 import { mountSettings, readSettings } from './settings.js';
@@ -49,11 +50,12 @@ function hud(root, map, name) {
 
 export async function mountPlay(
   root,
-  { project, map, session: world, focusId, startId, onRestart, onStart },
+  { project, map, session: world, focusId, startId, onRestart, onStart, persistent, onSaveQuit },
 ) {
   let preferences = readSettings();
-  let townMap, settingsMenu;
-  const modalOpen = () => Boolean(townMap?.dialog.open || settingsMenu?.dialog.open);
+  let townMap, settingsMenu, guide;
+  if (persistent) preferences = { ...preferences, timeScale: world.clock.scale };
+  const modalOpen = () => Boolean(townMap?.dialog.open || settingsMenu?.dialog.open || guide?.dialog.open || guide?.saving);
   const asset = (id) => project.assets.find((a) => a.id === id);
   // Share geometry for repeated buildings and trees within this scene. Each
   // animated model and each bed keeps its own joints and wetness display.
@@ -96,8 +98,20 @@ export async function mountPlay(
     scene.add(model);
     fixed.set(p.id, model);
   });
-  scene.add(player);
+  const playerWater = await wateringView(world.player, player, project, world);
+  scene.add(player, playerWater.drops);
   for (const view of residents) scene.add(view.model, view.drops);
+  let mounted = true;
+  const offResident = world.onResident?.(async state => {
+    const view = await residentView(state, project, world);
+    if (mounted) {
+      residents.push(view);
+      scene.add(view.model, view.drops);
+    } else {
+      disposeTree(view.model);
+      disposeTree(view.drops);
+    }
+  });
   const focus =
     world.placements.find((p) => p.id === focusId) ||
     map.terrain?.features.find((f) => f.id === focusId) ||
@@ -192,7 +206,7 @@ export async function mountPlay(
   const help = q('.world-help');
   const townHelp = help.innerHTML;
   function applyPreferences(next, changedKey) {
-    if (['timeOfDay', 'defaults', 'initial'].includes(changedKey)) world.clock.setTime(next.timeOfDay);
+    if (changedKey === 'timeOfDay' || changedKey === 'defaults' || (!persistent && changedKey === 'initial')) world.clock.setTime(next.timeOfDay);
     world.clock.setScale(next.timeScale);
     if (next.view !== preferences.view) focusOverview = false;
     const atEyeLevel = next.view === 'first-person' && !focusOverview;
@@ -232,6 +246,8 @@ export async function mountPlay(
     },
     onTestSound: () => audio.preview(),
   });
+  guide = mountFieldGuide(root, ui, world, project, clearInput, onSaveQuit);
+  if (persistent) q('.restart').hidden = true;
   applyPreferences(preferences, 'initial');
   listen(root, 'pointerdown', (e) => {
     if (e.isTrusted) audio.unlock();
@@ -243,7 +259,16 @@ export async function mountPlay(
   listen(window, 'keydown', (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.isTrusted) audio.unlock();
-    if (settingsMenu.dialog.open) return;
+    if (settingsMenu.dialog.open || guide.saving) return;
+    if (guide.dialog.open) {
+      if (!e.repeat && e.code === 'KeyF' && !e.target.closest('input,select,textarea')) guide.dialog.close();
+      return;
+    }
+    if (!townMap?.dialog.open && !e.repeat && e.code === 'KeyF') {
+      e.preventDefault();
+      guide.show();
+      return;
+    }
     if (townMap?.dialog.open) {
       if (!e.repeat && e.code === 'KeyM') townMap.dialog.close();
       return;
@@ -266,7 +291,7 @@ export async function mountPlay(
       e.preventDefault();
       speak();
     }
-    if (e.code === 'KeyR') {
+    if (!persistent && e.code === 'KeyR') {
       e.preventDefault();
       onRestart();
     }
@@ -319,6 +344,7 @@ export async function mountPlay(
   const snapshot = () => ({
     mapId: map.id,
     startId: startId || null,
+    playerMode: world.player.mode, day: world.day, location: world.player.location,
     time: world.time,
     clockMinutes: world.clock.minutes,
     settings: { ...preferences },
@@ -346,7 +372,7 @@ export async function mountPlay(
   });
   canvas.__metrics = { intervals, snapshot };
   window.__playStats = canvas.__metrics;
-  let lastTime,
+  let previousLocation, lastTime,
     lastText = '',
     remainder = 0,
     raf;
@@ -388,7 +414,7 @@ export async function mountPlay(
     }
     audio.update(world, dt);
     const standing = surface(world.player);
-    orient(player, world.player, standing.height);
+    orient(player, world.player, world.player.y);
     updateLandscape?.(world.time);
     if (map.terrain) {
       if (world.player.moving) inspectingFeature = false;
@@ -398,13 +424,15 @@ export async function mountPlay(
       const label = name + ' · ' + elevation.toFixed(1) + ' m';
       if (locationLabel.textContent !== label) locationLabel.textContent = label;
     }
-    animateActor(player, world.player.moving ? 'walking' : 'idle', world.time);
+    animateActor(player, world.player.moving ? 'walking' : world.player.mode, world.time, world.player.progress);
+    playerWater.update();
+    guide.update();
+    for (const bed of world.placements) if (typeof bed.wet === 'boolean') fixed.get(bed.id)?.userData.setWet?.(bed.wet);
     const candidate = world.talkCandidate();
     let nearest,
       nearestDistance = Infinity;
     for (const view of residents) {
       view.update();
-      fixed.get(view.bed?.id)?.userData.setWet?.(view.bed?.wet);
       const distance = Math.hypot(view.state.x - world.player.x, view.state.z - world.player.z);
       if (distance < nearestDistance) {
         nearest = view;
@@ -458,6 +486,10 @@ export async function mountPlay(
     } else {
       desired.set(startTarget.x + dx * 0.66, 0.82, startTarget.z + dz * 0.66);
     }
+    if (world.player.location && world.player.location !== 'outdoors')
+      desired.set(world.player.x, world.player.y + 0.9, world.player.z);
+    if (previousLocation !== world.player.location) target.copy(desired);
+    previousLocation = world.player.location;
     target.lerp(desired, 1 - Math.exp(-dt * 3.8));
     aim();
     camera.updateMatrixWorld();
@@ -494,11 +526,14 @@ export async function mountPlay(
   }
   frame(performance.now());
   return () => {
+    mounted = false;
+    offResident?.();
     cancelAnimationFrame(raf);
     events.abort();
     observer.disconnect();
     firstPerson.dispose();
     audio.dispose();
+    guide.dispose();
     settingsMenu.dispose();
     daylight.dispose();
     horizon?.dispose();
