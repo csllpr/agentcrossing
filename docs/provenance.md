@@ -1,6 +1,6 @@
 # Provenance
 
-The plaza, model recipes, geometry, materials, interface, iconography and placeholder dialogue were created for Agent Crossing. The animal-town camera reference supplied in the brief informed the provisional framing. No game art was supplied.
+The plaza, model recipes, geometry, materials, interface, iconography and placeholder dialogue were created for Agent Crossing. The animal-town camera reference supplied in the brief informed the provisional framing. The [outdoor rendering study](rendering-study.md) links credited Nintendo screenshots and technical sources. The renderer generates its own cloud backdrop, vegetation and water textures.
 
 We inspected the model and artwork inventory, workshop layout and catalog interactions in [OpenLifeSim at d4ba2bf](https://github.com/csllpr/openlifesim/tree/d4ba2bf990d095e64fcbd28eb23f7ec0f40e4bb6). Its code and assets were not imported.
 

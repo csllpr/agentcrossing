@@ -72,43 +72,169 @@ function cottage(r) {
   return root;
 }
 
+// One blunt, folded leaf. The shallow central ridge catches light when the
+// camera orbits the orchard asset, even when the blade is only a few pixels wide.
+function orchardLeaf() {
+  const points = [],
+    indices = [];
+  const outline = [
+    [-0.53, 0.008],
+    [-0.39, 0.09],
+    [-0.19, 0.15],
+    [0.02, 0.17],
+    [0.23, 0.13],
+    [0.4, 0.065],
+    [0.57, 0.006],
+  ];
+  for (const [i, [y, width]] of outline.entries()) {
+    const bend = 0.075 * Math.sin(((y + 0.53) * Math.PI) / 1.1);
+    const edge = -0.2 * y * y;
+    const ridge = edge + width * 0.32;
+    // Separate normals on either side of the midrib keep the light fold
+    // readable down to gameplay size.
+    points.push(bend - width, y, edge, bend, y, ridge, bend, y, ridge, bend + width, y, edge);
+    if (i > 0) {
+      for (const side of [0, 2]) {
+        const j = (i - 1) * 4 + side;
+        indices.push(j, j + 1, j + 5, j, j + 5, j + 4);
+      }
+    }
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(points, 3));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  return g;
+}
+
 function orchardTree(r) {
   const root = group(),
     b = new Clay();
-  b.stick([0, 0.01, 0], [-0.14, 1.18, 0.01], 0.37, r.bark, 0.26, 12);
-  b.stick([-0.14, 1.16, 0.01], [0.17, 2.64, 0.08], 0.27, r.bark, 0.17, 12);
-  for (const [x, z] of [
-    [0.78, 0.09],
-    [-0.68, 0.14],
-    [0.16, -0.66],
-  ])
-    b.stick([-0.06, 1.32, 0], [x, 2.66, z], 0.19, r.bark, 0.09);
-  const crowns = [
-    [-0.76, 2.54, 0.08, 0.98],
-    [0.69, 2.68, 0.05, 1.05],
-    [-0.22, 2.84, -0.57, 1.16],
-    [0.06, 3.47, -0.03, 1.08],
-    [-0.3, 2.78, 0.65, 0.83],
+  // A continuous taper with five low root flares. Its widest ring stays in
+  // the authored 1.1-metre trunk footprint.
+  const profile = [
+    [0.4, 0],
+    [0.34, 0.16],
+    [0.29, 0.48],
+    [0.26, 0.96],
+    [0.23, 1.4],
+    [0.19, 1.85],
+    [0.14, 2.43],
   ];
-  for (const [i, [x, y, z, size]] of crowns.entries())
-    b.ball(
-      [x, y, z],
-      [size * 1.18, size * 0.95, size],
-      r.leaves[[0, 1, 1, 2, 1][i]],
-      [0, i * 1.63, 0.12],
-      14,
-    );
-  const fruits = [
-    [-0.88, 2.58, 0.97],
-    [0.98, 2.61, 0.91],
-    [0.27, 3.05, 1.0],
-    [-0.58, 3.58, 0.8],
-    [1.44, 2.94, 0.38],
+  const trunk = new T.LatheGeometry(
+    profile.map(([x, y]) => new T.Vector2(x, y)),
+    20,
+  );
+  const positions = trunk.attributes.position;
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i),
+      y = positions.getY(i),
+      z = positions.getZ(i);
+    const flare = 1 + 0.31 * Math.max(0, Math.cos(5 * Math.atan2(z, x))) * Math.exp(-4 * y);
+    positions.setXYZ(i, x * flare - 0.12 * Math.sin(2 * y), y, z * flare + 0.03 * y);
+  }
+  trunk.computeVertexNormals();
+  b.piece(trunk, r.bark, [0, 0, 0]);
+  // Short arcs follow the actual rings of the trunk, so the bark grain
+  // stays flush with its bend when viewed from either side.
+  const barkShade = new T.Color(r.bark).multiplyScalar(0.78);
+  for (const [row, start] of [
+    [2, 18],
+    [2, 7],
+    [3, 1],
+    [3, 12],
+    [4, 17],
+    [4, 6],
+  ]) {
+    let previous;
+    for (let j = 0; j < 4; j++) {
+      const sector = (start + j) % 20;
+      const i = sector * profile.length + row;
+      const angle = (sector * Math.PI) / 10;
+      const point = [
+        positions.getX(i) + 0.007 * Math.sin(angle),
+        positions.getY(i) + Math.sin((j * Math.PI) / 3) * 0.012,
+        positions.getZ(i) + 0.007 * Math.cos(angle),
+      ];
+      if (previous) b.stick(previous, point, j === 1 ? 0.006 : 0.017, barkShade, j === 3 ? 0.003 : 0.017, 5);
+      previous = point;
+    }
+  }
+  trunk.dispose();
+  for (const [x, y, z] of [
+    [-0.91, 2.64, 0.26],
+    [0.82, 2.58, 0.27],
+    [0.06, 2.65, -0.81],
+  ]) {
+    b.stick([-0.05, 1.38, 0.03], [x, y, z], 0.17, r.bark, 0.066, 10);
+  }
+
+  // Overlapping boughs make a single rounded crown with a scalloped lower
+  // edge. Each bough gets a few folded leaves on its exposed surface.
+  const boughs = [
+    [-0.83, 2.64, 0.18, 1.01, 0.78, 0.98, 0],
+    [0.78, 2.68, 0.18, 1.04, 0.82, 1.01, 1],
+    [-0.12, 2.64, 0.65, 1.05, 0.79, 0.88, 1],
+    [0.02, 2.76, -0.68, 1.29, 0.87, 0.97, 0],
+    [-0.53, 3.24, -0.06, 1.11, 0.9, 1.02, 2],
+    [0.47, 3.33, 0.13, 1.04, 0.86, 0.99, 2],
+    [-0.08, 3.68, -0.15, 0.81, 0.65, 0.88, 3],
   ];
-  for (const [x, y, z] of fruits) {
-    b.stick([x, y + 0.03, z], [x + 0.04, y + 0.27, z], 0.025, r.bark);
-    b.ball([x, y, z], [0.17, 0.17, 0.155], r.fruit, [0.04, 0, 0.2]);
-    b.ball([x + 0.085, y + 0.19, z], [0.095, 0.037, 0.044], r.leaves[0], [0, 0, 0.45]);
+  const leaf = orchardLeaf(),
+    rng = random(587);
+  const up = new T.Vector3(0, 1, 0);
+  for (const [index, bough] of boughs.entries()) {
+    const [x, y, z, rx, ry, rz, tone] = bough;
+    b.ball([x, y, z], [rx, ry, rz], r.leaves[tone], [], 16);
+    const flash = r.flashes?.[tone] ?? new T.Color(r.leaves[tone]).lerp(new T.Color('#d6dfa6'), 0.12);
+    for (let j = 0; j < 16; j++) {
+      const ny = -0.32 + (1.27 * (j + rng() * 0.65)) / 16;
+      const angle = j * 2.4 + index * 1.76 + rng() * 0.32,
+        ring = Math.sqrt(1 - ny * ny);
+      const nx = ring * Math.sin(angle),
+        nz = ring * Math.cos(angle);
+      const centre = new T.Vector3(x + rx * nx, y + ry * ny, z + rz * nz);
+      const buried = boughs.some(
+        ([bx, by, bz, w, h, d], k) =>
+          k !== index && Math.hypot((centre.x - bx) / w, (centre.y - by) / h, (centre.z - bz) / d) < 1.1,
+      );
+      if (buried) continue;
+      const normal = new T.Vector3(nx / rx, ny / ry, nz / rz).normalize();
+      const tangent = new T.Vector3().crossVectors(up, normal).normalize();
+      const frame = new T.Matrix4().makeBasis(tangent, new T.Vector3().crossVectors(normal, tangent), normal);
+      const roll = (j % 2 ? -1 : 1) * (0.75 + rng() * 0.6);
+      const scale = 0.4 + rng() * 0.18;
+      const q = new T.Quaternion().setFromRotationMatrix(frame.multiply(new T.Matrix4().makeRotationZ(roll)));
+      centre.addScaledVector(normal, 0.012);
+      b.piece(leaf, flash, centre.toArray(), [scale, scale, scale], [], q);
+      if ((index + j) % 3 === 0) {
+        const small = scale * 0.66;
+        const twin = q
+          .clone()
+          .multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), roll > 0 ? -1.2 : 1.2));
+        const fork = centre
+          .clone()
+          .addScaledVector(up.clone().applyQuaternion(q), -scale * 0.35)
+          .addScaledVector(up.clone().applyQuaternion(twin), small * 0.45);
+        b.piece(leaf, flash, fork.toArray(), [small, small, small], [], twin);
+      }
+    }
+  }
+  leaf.dispose();
+
+  // Hang fruit outside the foliage so its shape reads from the ground. A
+  // short stem enters the canopy and a dark calyx defines the top of the fruit.
+  for (const [x, y, z] of [
+    [-1.32, 2.57, 1.09],
+    [0.91, 2.34, 1.15],
+    [0.34, 3.51, 1.12],
+    [-0.53, 2.65, -1.6],
+    [1.75, 2.79, 0.25],
+  ]) {
+    b.stick([x, y + 0.09, z], [x + 0.055, y + 0.33, z - 0.055], 0.026, r.bark, 0.018);
+    b.ball([x, y, z], [0.226, 0.213, 0.22], r.fruit, [], 12);
+    b.ball([x + 0.012, y + 0.2, z], [0.057, 0.023, 0.051], '#83934f', [], 8);
+    b.ball([x + 0.105, y + 0.24, z + 0.01], [0.134, 0.032, 0.057], r.leaves[1], [0.12, 0, 0.38], 8);
   }
   b.finish(root);
   return root;
@@ -134,7 +260,8 @@ function can(r) {
   );
   b.stick([0.13, 0.15, 0.02], [0.56, 0.51, 0.02], 0.085, r.metal, 0.051, 12);
   b.stick([0.51, 0.47, 0.02], [0.61, 0.56, 0.02], 0.055, r.rim, 0.116, 16);
-  b.finish(root);
+  const enamel = b.finish(root);
+  enamel.material = new T.MeshPhongMaterial({ vertexColors: true, specular: '#747e78', shininess: 34 });
   return root;
 }
 

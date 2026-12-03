@@ -26,6 +26,8 @@ The camera now faces due north. Play and Backstage render the same 2.8 m-wide ro
 
 In the recording, the player holds D from the cottage until they pass the flower bed, then walks west with A as Robin finishes watering. At about 13 s the player restarts, approaches Robin from the road and interrupts the walk. Dismissing the conversation lets Robin continue to the bed and water it. [Gameplay recording](evidence/garden-plaza.mp4) · [Backstage view](evidence/backstage.png)
 
+The outdoor reference study compares Nintendo screenshots with the camera, foliage, light and water choices in the current client. [Rendering study and matched captures](rendering-study.md).
+
 ## Original lighting comparison
 
 | Initial lighting | Revised lighting |
@@ -44,6 +46,7 @@ The first walk showed a yellow-green haze over the resident's face and watering 
 | Revised lighting | 573 | 16.7 ms | 17.4 ms | 17.8 ms |
 | Aligned plaza | 575 | 16.7 ms | 18.1 ms | 18.6 ms |
 | Island terrain | 574 | 16.7 ms | 17.4 ms | 17.7 ms |
+| Daylight rendering pass | 577 | 16.7 ms | 18.2 ms | 18.7 ms |
 
 Measured foreground Chrome 158.0.8127.89 on a 16 GB Apple M4 Mac mini with a 60 Hz display. Three.js uses WebGL 2 through ANGLE Metal on the Apple M4 GPU. Chrome reported WebGL and GPU compositing enabled. The window viewport was 1280 × 800 CSS pixels, the scene drawing buffer was 1280 × 738, and render scale and device pixel ratio were 1.
 

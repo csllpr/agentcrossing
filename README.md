@@ -57,4 +57,4 @@ The desktop acceptance replay uses installed Google Chrome and a temporary copy 
 node tests/desktop-acceptance.js
 ```
 
-[Watch the island walkthrough](docs/evidence/island-tour.mp4) · [See the terrain editor](docs/evidence/island-backstage.png)
+[Watch the island walkthrough](docs/evidence/island-tour.mp4) · [See the terrain editor](docs/evidence/island-backstage.png) · [Compare outdoor rendering references and experiments](docs/rendering-study.md)

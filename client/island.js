@@ -33,7 +33,7 @@ function quad(batch, vertices, color, textureSpan) {
   }
 }
 
-function addMesh(scene, batch, material) {
+function addMesh(scene, batch, material, castShadow = true) {
   if (!batch.positions.length) return;
   const geometry = new T.BufferGeometry();
   geometry.setAttribute('position', new T.Float32BufferAttribute(batch.positions, 3));
@@ -41,7 +41,8 @@ function addMesh(scene, batch, material) {
   if (batch.uvs.length) geometry.setAttribute('uv', new T.Float32BufferAttribute(batch.uvs, 2));
   geometry.computeVertexNormals();
   const mesh = new T.Mesh(geometry, material);
-  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.castShadow = castShadow;
+  mesh.receiveShadow = true;
   scene.add(mesh);
 }
 
@@ -107,7 +108,7 @@ export function paintBanks(ctx, map) {
   }
 }
 
-function relief(scene, map, texture, span) {
+function relief(scene, map, texture, span, waterTime) {
   const xs = divisions(map, 'x', map.width);
   const zs = divisions(map, 'z', map.depth);
   const rivers = map.terrain.features.filter((f) => f.kind === 'river');
@@ -187,30 +188,72 @@ function relief(scene, map, texture, span) {
         if (waterside) {
           const lines = [a, b].map(([x, , z]) => {
             const spread = (coast ? 0.72 : 0.14) * (0.83 + 0.43 * swell(x, z));
-            return [spread, spread + (coast ? 0.12 : 0.055)].map((d) => [
+            return [spread * 0.83, spread + (coast ? 0.29 : 0.11)].map((d) => [
               x + dx * d,
               seaLevel + 0.018,
               z + dz * d,
             ]);
           });
-          quad(foam, [lines[0][0], lines[0][1], lines[1][1], lines[1][0]], coast ? '#d0e9d9' : '#b4d9c7');
+          quad(foam, [lines[0][0], lines[0][1], lines[1][1], lines[1][0]], coast ? '#f0fff1' : '#d3f1df');
+          // Along-bank metres and distance across the ribbon. Adjacent faces
+          // share phase, even when a terrace edge splits a stretch of beach.
+          const start = a[0] + a[2],
+            end = b[0] + b[2];
+          foam.uvs.push(start, 0, start, 1, end, 1, start, 0, end, 1, end, 0);
         }
       }
     }
   }
   addMesh(scene, top, new T.MeshLambertMaterial({ map: texture, vertexColors: true }));
   addMesh(scene, banks, surface);
-  addMesh(scene, foam, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }));
+  const foamMaterial = new T.MeshLambertMaterial({
+    vertexColors: true,
+    side: T.DoubleSide,
+    transparent: true,
+    depthWrite: false,
+  });
+  foamMaterial.forceSinglePass = true;
+  foamMaterial.onBeforeCompile = (shader) => {
+    shader.uniforms.waterTime = waterTime;
+    shader.vertexShader =
+      'varying vec2 swashUV;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nswashUV = uv;');
+    shader.fragmentShader =
+      'varying vec2 swashUV;\nuniform float waterTime;\n' +
+      shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float tide = sin(waterTime * 1.4 + swashUV.x * 0.78);
+        float crest = 0.52 + 0.25 * tide;
+        float ribbon = 1.0 - smoothstep(0.06, 0.30, abs(swashUV.y - crest));
+        float patches = sin(swashUV.x * 2.1 - waterTime * 0.6) + 0.55 * sin(swashUV.x * 4.6);
+        diffuseColor.a *= ribbon * smoothstep(-0.95, 0.45, patches) * 0.92;
+      `,
+      );
+  };
+  addMesh(scene, foam, foamMaterial, false);
 }
 
-function sea(scene, map) {
+function sea(scene, map, waterTime) {
   const { seaLevel } = map.terrain;
   const extent = Math.max(120, map.width * 3, map.depth * 3);
   const water = new T.PlaneGeometry(extent, extent, 96, 96);
   water.rotateX(-Math.PI / 2);
+  // Roll only the distant ocean below the horizon. The island, river and
+  // first metres of coastal water retain their authored elevations.
+  const vertices = water.attributes.position;
+  for (let i = 0; i < vertices.count; i++) {
+    const offshore = Math.max(0, -vertices.getZ(i) - map.depth / 2 - 2);
+    vertices.setY(i, -0.028 * offshore * offshore);
+  }
+  water.computeVertexNormals();
   const colors = [];
-  const shallow = new T.Color('#80d6c8'),
-    deep = new T.Color('#559ec2');
+  const shallow = new T.Color('#a1e2cf'),
+    river = new T.Color('#55afaf'),
+    deep = new T.Color('#4f98bd'),
+    horizon = new T.Color('#c5e5e3');
+  const tint = new T.Color();
+  const channels = map.terrain.features.filter((f) => f.kind === 'river');
   const pos = water.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i),
@@ -219,11 +262,18 @@ function sea(scene, map) {
       Math.max(0, Math.abs(x) - map.width / 2),
       Math.max(0, Math.abs(z) - map.depth / 2),
     );
-    const blend = Math.min(1, distance / 5) * 0.88 + 0.1 * swell(x * 0.25, z * 0.29);
-    shallow
-      .clone()
-      .lerp(deep, blend)
-      .toArray(colors, i * 3);
+    let channelDepth = 0;
+    for (const f of channels) {
+      const bankDistance = Math.min(f.width / 2 - Math.abs(x - f.x), f.depth / 2 - Math.abs(z - f.z));
+      channelDepth = Math.max(channelDepth, bankDistance);
+    }
+    const offshore = Math.min(1, distance / 5) * 0.9 + 0.08 * swell(x * 0.25, z * 0.29);
+    tint
+      .copy(shallow)
+      .lerp(river, Math.min(1, channelDepth / 1.1))
+      .lerp(deep, offshore);
+    const haze = T.MathUtils.smoothstep(-z - map.depth / 2, 2, 12);
+    tint.lerp(horizon, haze * 0.75).toArray(colors, i * 3);
   }
   water.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
   // A seamless hand-drawn water tile drifts slowly across both river mouths.
@@ -239,8 +289,8 @@ function sea(scene, map) {
       z = rng() * 512,
       w = 3 + rng() * 22,
       shine = i % 7 === 0;
-    ctx.strokeStyle = shine ? '#ffffff' : i % 3 === 0 ? '#badad7' : '#e6f2e9';
-    ctx.lineWidth = shine ? 2.7 : 2.2;
+    ctx.strokeStyle = shine ? '#ffffff' : i % 3 === 0 ? '#bbd9d6' : '#dcece7';
+    ctx.lineWidth = shine ? 3.3 : 1.9;
     for (const offset of [-512, 0, 512]) {
       ctx.beginPath();
       ctx.moveTo(x + offset - w, z);
@@ -253,11 +303,30 @@ function sea(scene, map) {
   tile.wrapS = tile.wrapT = T.RepeatWrapping;
   tile.repeat.set(extent / 9, extent / 9);
   tile.anisotropy = 4;
-  const mesh = new T.Mesh(water, new T.MeshLambertMaterial({ map: tile, vertexColors: true }));
+  const material = new T.MeshLambertMaterial({ map: tile, vertexColors: true });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.waterTime = waterTime;
+    // The bright strokes in the same small tile double as a sparse glint
+    // mask. A crossing ripple moves them in and out of the light.
+    shader.fragmentShader =
+      'uniform float waterTime;\n' +
+      shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+       vec2 crossUV = vMapUv * 1.4 + vec2(0.37, -0.52) + vec2(-0.015, 0.008) * waterTime;
+       float crest = smoothstep(0.79, 0.97, texture2D(map, crossUV).r);
+       float glint = crest * smoothstep(-0.5, 0.7, sin(crossUV.x * 13.0 + crossUV.y * 9.0 + waterTime));
+       diffuseColor.rgb += vec3(0.10, 0.19, 0.21) * glint;
+      `,
+      );
+  };
+  const mesh = new T.Mesh(water, material);
   mesh.position.y = seaLevel;
   mesh.receiveShadow = true;
   scene.add(mesh);
-  return (t) => tile.offset.set(t * 0.008, t * 0.012);
+  return (t) => {
+    tile.offset.set(t * 0.008, t * 0.012);
+  };
 }
 
 function bridge(builder, f, map) {
@@ -413,8 +482,12 @@ function flora(scene, map, paths) {
 }
 
 export function buildIsland(scene, map, paths, texture, textureSpan) {
-  relief(scene, map, texture, textureSpan);
-  const updateSea = sea(scene, map);
+  const waterTime = { value: 0 };
+  relief(scene, map, texture, textureSpan, waterTime);
+  const updateSea = sea(scene, map, waterTime);
   flora(scene, map, paths);
-  return updateSea;
+  return (t) => {
+    waterTime.value = t;
+    updateSea(t);
+  };
 }

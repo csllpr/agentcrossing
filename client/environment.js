@@ -4,9 +4,10 @@ import { Clay, group, random } from './geometry.js';
 import { buildIsland, paintBanks } from './island.js';
 
 export function lighting(scene) {
-  scene.add(new T.HemisphereLight(0xe8f2ff, 0xc6d4c3, 1.54));
-  const sun = new T.DirectionalLight(0xfff3e5, 2.28);
-  sun.position.set(-9, 16, 9);
+  scene.add(new T.HemisphereLight(0xe3f2ff, 0xd2c4ab, 1.74));
+  const sun = new T.DirectionalLight(0xffedcf, 2.1);
+  sun.position.set(-8, 15, 6);
+  sun.shadow.radius = 3.5;
   sun.castShadow = true;
   Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 15, bottom: -15, near: 1, far: 55 });
   sun.shadow.mapSize.set(2048, 2048);
@@ -28,24 +29,41 @@ export function rendererFor(container) {
   container.prepend(renderer.domElement);
   return renderer;
 }
-function meadowTexture(map, size, paths) {
+function meadowTexture(map, size, paths, assets) {
   const rng = random(15),
     can = document.createElement('canvas');
   can.width = can.height = 1536;
   const ctx = can.getContext('2d');
   ctx.scale(1536 / size, 1536 / size);
   ctx.translate(size / 2, size / 2);
-  ctx.fillStyle = '#aaca80';
+  ctx.fillStyle = '#9dc97f';
   ctx.fillRect(-size / 2, -size / 2, size, size);
-  for (let i = 0; i < 5200; i++) {
+  // Broad patches and small blade clusters read at different camera distances.
+  for (let i = 0; i < 190; i++) {
     const x = (rng() - 0.5) * size,
       z = (rng() - 0.5) * size,
-      s = 0.025 + rng() * 0.13;
-    ctx.fillStyle = ['#a3c77d', '#b3ce83', '#a1c77b', '#b1cf86'][i % 4];
-    ctx.beginPath();
-    ctx.moveTo(x - s, z + s * 0.62);
-    ctx.quadraticCurveTo(x + s * 0.15, z - s * 1.1, x + s, z + s * 0.7);
-    ctx.fill();
+      radius = 1.2 + rng() * 3.2;
+    const glow = ctx.createRadialGradient(x, z, 0, x, z, radius);
+    glow.addColorStop(0, i % 2 ? 'rgba(208,220,111,.22)' : 'rgba(61,145,109,.21)');
+    glow.addColorStop(1, i % 2 ? 'rgba(208,220,111,0)' : 'rgba(61,145,109,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(x - radius, z - radius, radius * 2, radius * 2);
+  }
+  for (let i = 0; i < 2400; i++) {
+    const x = (rng() - 0.5) * size,
+      z = (rng() - 0.5) * size;
+    ctx.fillStyle = ['#91bd78', '#b1d48a', '#93c384', '#b0cd7e'][i % 4];
+    for (let j = 0; j < 3; j++) {
+      const px = x + rng() * 0.3,
+        pz = z + rng() * 0.22,
+        r = 0.045 + rng() * 0.085;
+      ctx.beginPath();
+      ctx.moveTo(px - r, pz + r * 0.48);
+      ctx.lineTo(px + r * 0.2, pz - r);
+      ctx.quadraticCurveTo(px + r * 0.65, pz, px + r, pz + r * 0.47);
+      ctx.closePath();
+      ctx.fill();
+    }
   }
   if (map.terrain) paintBanks(ctx, map);
   ctx.lineCap = 'round';
@@ -74,17 +92,74 @@ function meadowTexture(map, size, paths) {
     ctx.ellipse(x, z, 0.026 + rng() * 0.058, 0.012 + rng() * 0.033, rng() * 3, 0, Math.PI * 2);
     ctx.fill();
   }
+  // Static contact shading follows each occupied footprint, including edited
+  // placements. It is baked once into the ground texture in world coordinates.
+  for (const p of map.placements) {
+    const footprint = assets.find((a) => a.id === p.assetId)?.footprint;
+    if (!footprint) continue;
+    ctx.save();
+    ctx.translate(p.x, p.z);
+    ctx.rotate((-p.rotation * Math.PI) / 180);
+    ctx.scale(footprint[0] * 0.73 + 0.22, footprint[1] * 0.73 + 0.22);
+    const contact = ctx.createRadialGradient(0, 0, 0.24, 0, 0, 1);
+    contact.addColorStop(0, 'rgba(76,74,56,.32)');
+    contact.addColorStop(0.64, 'rgba(76,74,56,.16)');
+    contact.addColorStop(1, 'rgba(76,74,56,0)');
+    ctx.fillStyle = contact;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+  }
   const tex = new T.CanvasTexture(can);
   tex.colorSpace = T.SRGBColorSpace;
   tex.anisotropy = 4;
   return tex;
 }
+// A painted daylight backdrop for the fixed north-facing lens. Thin cloud
+// banks sit low in the view. There is no sky simulation or weather clock.
+function islandSky() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1280;
+  canvas.height = 640;
+  const ctx = canvas.getContext('2d');
+  const gradient = ctx.createLinearGradient(0, 0, 0, 255);
+  gradient.addColorStop(0, '#8fcfe9');
+  gradient.addColorStop(0.56, '#c0e7ed');
+  gradient.addColorStop(1, '#ecf2db');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const rng = random(912);
+  for (const [cx, cy, width] of [
+    [120, 83, 185],
+    [522, 49, 116],
+    [982, 94, 245],
+    [1270, 50, 110],
+  ]) {
+    const bank = new Path2D();
+    const lobes = 10;
+    for (let i = 0; i < lobes; i++) {
+      const t = i / (lobes - 1);
+      const radius = 8 + (8 + 16 * rng()) * Math.sin(Math.PI * t);
+      const x = cx + (t - 0.5) * width;
+      bank.moveTo(x + radius * 1.5, cy);
+      bank.ellipse(x, cy - Math.sin(Math.PI * t) * 6, radius * 1.5, radius * 0.58, 0, 0, 2 * Math.PI);
+    }
+    const cloud = ctx.createLinearGradient(0, cy - 22, 0, cy + 15);
+    cloud.addColorStop(0, 'rgba(255,254,239,.9)');
+    cloud.addColorStop(1, 'rgba(237,249,242,.32)');
+    ctx.fillStyle = cloud;
+    ctx.fill(bank);
+  }
+  const texture = new T.CanvasTexture(canvas);
+  texture.colorSpace = T.SRGBColorSpace;
+  return texture;
+}
+
 export function landscape(scene, map, assets) {
-  scene.background = new T.Color('#bfdfda');
-  scene.fog = new T.Fog('#cfe3da', 34, 67);
+  scene.background = map.terrain ? islandSky() : new T.Color('#bfdfda');
+  scene.fog = map.terrain ? new T.Fog('#c6e6e4', 24, 65) : new T.Fog('#cfe3da', 34, 67);
   const size = Math.max(map.width, map.depth) + 24;
   const paths = plazaPaths(map, assets, size);
-  const texture = meadowTexture(map, size, paths);
+  const texture = meadowTexture(map, size, paths, assets);
   if (map.terrain) return buildIsland(scene, map, paths, texture, size);
   const ground = new T.Mesh(new T.PlaneGeometry(size, size), new T.MeshLambertMaterial({ map: texture }));
   ground.rotation.x = -Math.PI / 2;

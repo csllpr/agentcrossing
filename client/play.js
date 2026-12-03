@@ -47,7 +47,7 @@ export async function mountPlay(root, { project, map, session: world, focusId, o
     ...world.placements.map((p) => createModel(asset(p.assetId))),
   ]);
   const scene = new T.Scene(),
-    camera = new T.OrthographicCamera(-10, 10, 6, -6, 0.1, 120);
+    camera = new T.OrthographicCamera(-10, 10, 6, -6, 0.1, 180);
   const renderer = rendererFor(root);
   const canvas = renderer.domElement;
   canvas.tabIndex = 0;
@@ -87,14 +87,15 @@ export async function mountPlay(root, { project, map, session: world, focusId, o
   // Open the island framing the plaza and first crossing. As the player
   // explores, the framing offset fades and the camera tracks their elevation.
   const startHeight = surface(world.player).height;
+  const aimHeight = map.terrain ? 1.6 : 0.82;
   const target = new T.Vector3(
     focus ? focus.x : map.terrain ? 1.1 : -0.55,
-    0.82 + (focus ? surface(focus).height : startHeight),
-    focus ? focus.z : map.terrain ? -1.1 : -0.5,
+    aimHeight + (focus ? surface(focus).height : startHeight),
+    focus ? focus.z : map.terrain ? -1.7 : -0.5,
   );
   const startTarget = target.clone(),
     desired = target.clone(),
-    offset = new T.Vector3(0, 12.7, 21.6);
+    offset = map.terrain ? new T.Vector3(0, 8.6, 18.7) : new T.Vector3(0, 12.7, 21.6);
   const aim = () => {
     camera.position.copy(target).add(offset);
     camera.lookAt(target);
@@ -107,7 +108,7 @@ export async function mountPlay(root, { project, map, session: world, focusId, o
     height = Math.max(1, Math.round(rect.height));
     renderer.setSize(width, height, false);
     const aspect = width / height;
-    const span = map.terrain ? Math.max(12.5, 22 / aspect) : Math.max(8.9, 16 / aspect);
+    const span = map.terrain ? Math.max(12.45, 21.9 / aspect) : Math.max(8.9, 16 / aspect);
     camera.left = (-span * aspect) / 2;
     camera.right = -camera.left;
     camera.top = span / 2;
@@ -246,7 +247,7 @@ export async function mountPlay(root, { project, map, session: world, focusId, o
     if (map.terrain) {
       if (world.player.moving) inspectingFeature = false;
       const name = inspectingFeature ? focus.name : areaNames.get(standing.featureId) || 'Island grassland';
-      const elevation = inspectingFeature ? startTarget.y - 0.82 : standing.height;
+      const elevation = inspectingFeature ? startTarget.y - aimHeight : standing.height;
       const label = name + ' · ' + elevation.toFixed(1) + ' m';
       if (locationLabel.textContent !== label) locationLabel.textContent = label;
     }
@@ -304,7 +305,7 @@ export async function mountPlay(root, { project, map, session: world, focusId, o
       const frameZ = Math.max(0, 1 - Math.abs(dz) / 12);
       desired.set(
         world.player.x + (startTarget.x - initialX) * frameX,
-        standing.height + 0.82 + (startTarget.y - startHeight - 0.82) * Math.min(frameX, frameZ),
+        standing.height + aimHeight + (startTarget.y - startHeight - aimHeight) * Math.min(frameX, frameZ),
         world.player.z + (startTarget.z - initialZ) * frameZ,
       );
     } else {
@@ -346,6 +347,7 @@ export async function mountPlay(root, { project, map, session: world, focusId, o
     cancelAnimationFrame(raf);
     events.abort();
     observer.disconnect();
+    if (scene.background?.isTexture) scene.background.dispose();
     disposeTree(scene);
     renderer.dispose();
     renderer.forceContextLoss();
