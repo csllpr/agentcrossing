@@ -2,6 +2,8 @@
 
 Alder Bay is the default outdoor town for gameplay tests and new content. Its eight neighbourhood test starts share one walkable 112 × 96 m map. Robin works in Market Square, June tends Kitchen Garden, and Ellis works in East Orchard.
 
+[Implementation status and baseline gameplay roadmap](docs/baseline-roadmap.md)
+
 ## Run
 
 Install Node.js 22 or newer and use a desktop browser with WebGL 2.
