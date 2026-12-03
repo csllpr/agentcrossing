@@ -58,7 +58,8 @@ const server = http.createServer(async (req, res) => {
     if (req.method !== 'GET') return json(405, { message: 'Expected GET.' });
     let file;
     if (['/', '/play', '/backstage'].includes(path)) file = resolve(root, 'app/index.html');
-    else if (path === '/content/index.js' || shared.test(path)) file = resolve(root, '.' + path);
+    else if (['/content/index.js', '/content/plaza-paths.js'].includes(path) || shared.test(path))
+      file = resolve(root, '.' + path);
     if (!file?.startsWith(resolve(root) + sep) || path.includes('..'))
       return json(404, { message: 'Unknown resource.' });
     const data = await readFile(file);

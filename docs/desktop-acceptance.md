@@ -8,6 +8,10 @@ node tests/desktop-acceptance.js
 
 The driver copies the example JSON to a temporary directory and starts a loopback host using that copy. It makes all edits and gameplay decisions through browser controls. It reads the disposable save and the client metrics to check persistence, motion and wetness.
 
+Before making edits, the driver held D from X = −5.00 m to X = 10.02 m. Z stayed at 2.00 m through the full 15.02 m walk. A crossed 20 m back along the same line. Each WASD key and its arrow equivalent produced the expected heading and zero displacement on the perpendicular axis.
+
+A separate 1280 × 800 gameplay capture sampled the south road edge at 20 columns between screen X = 61 px and 1219 px. The initial commit's edge rose by 27 px between those endpoints. In the corrected opening view all samples were at Y = 645 px. After 12.02 m of D movement, the samples spanned Y = 644–645 px.
+
 | Step | Observed result |
 | --- | --- |
 | Follow resident reference | Selected the overhead spawn, opened character `robin`, renamed Robin to Mira, saw the dirty indicator and saved. |

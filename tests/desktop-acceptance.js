@@ -86,6 +86,55 @@ async function selected(id) {
   assert.equal(await page.locator('.bs-inspector .bs-title code').textContent(), id);
 }
 
+async function checkPlazaAxes() {
+  await action('play').click();
+  await page.locator('.activity-value').filter({ hasText: 'Heading to the flowers' }).waitFor();
+  await page.bringToFront();
+  const start = (await snapshot()).player;
+  assert.equal(start.z, 2, 'Player should start on the east–west road centreline');
+
+  // Cross the flower bed's X coordinate and exercise both ends of the usable road.
+  // Short perpendicular moves and arrow-key equivalents run beside the west verge.
+  const routes = [
+    ['d', 'x', 10 - start.x, 90],
+    ['a', 'x', -20, -90],
+    ['ArrowRight', 'x', 1, 90],
+    ['ArrowLeft', 'x', -0.5, -90],
+    ['w', 'z', -0.75, 180],
+    ['s', 'z', 0.75, 0],
+    ['ArrowUp', 'z', -0.75, 180],
+    ['ArrowDown', 'z', 0.75, 0],
+  ];
+  for (const [key, axis, displacement, heading] of routes) {
+    const before = (await snapshot()).player;
+    await page.keyboard.down(key);
+    try {
+      await page.waitForFunction(
+        ({ axis, initial, displacement }) => {
+          const travel = window.__playStats.snapshot().player[axis] - initial;
+          return travel * Math.sign(displacement) >= Math.abs(displacement);
+        },
+        { axis, initial: before[axis], displacement },
+        { timeout: 15_000 },
+      );
+    } finally {
+      await page.keyboard.up(key);
+    }
+    const after = (await snapshot()).player;
+    const perpendicular = axis === 'x' ? 'z' : 'x';
+    assert.equal(after[perpendicular], before[perpendicular], key + ' should have zero sideways drift');
+    assert.equal(after.rotation, heading, key + ' should face the direction of travel');
+    if (key === 'd') {
+      console.log(
+        `Held D from X ${start.x.toFixed(2)} to ${after.x.toFixed(2)} at constant Z ${after.z.toFixed(2)}.`,
+      );
+    }
+  }
+  console.log('WASD and all four arrow keys followed the authored map axes and corresponding headings.');
+  await page.locator('.shell-bar a[data-mode="backstage"]').click();
+  await marker('robin-spawn').waitFor();
+}
+
 async function editPlaza() {
   await marker('robin-spawn').click();
   await selected('robin-spawn');
@@ -206,6 +255,7 @@ async function restartAndPlay() {
 try {
   await openApplication();
   console.log('Headed Google Chrome', browser.version());
+  await checkPlazaAxes();
   await editPlaza();
   await restartAndPlay();
   assert.equal(await readFile(shipped, 'utf8'), original);

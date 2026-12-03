@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { plazaPaths, onPlazaPath } from '../content/plaza-paths.js';
 import { Clay, group, random } from './geometry.js';
 
 export function lighting(scene) {
@@ -26,9 +27,8 @@ export function rendererFor(container) {
   container.prepend(renderer.domElement);
   return renderer;
 }
-function meadow(map) {
-  const size = Math.max(map.width, map.depth) + 24,
-    rng = random(15),
+function meadow(size, paths) {
+  const rng = random(15),
     can = document.createElement('canvas');
   can.width = can.height = 1536;
   const ctx = can.getContext('2d');
@@ -46,62 +46,29 @@ function meadow(map) {
     ctx.quadraticCurveTo(x + s * 0.15, z - s * 1.1, x + s, z + s * 0.7);
     ctx.fill();
   }
-  // The central plaza footpath curves across the green, with an approach to the cottage door.
-  function trail(points, w) {
-    for (const [bias, color] of [
-      [0.17, '#a7bd79'],
-      [0.09, '#c5bf89'],
-      [0, '#e5cb99'],
-    ]) {
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const [bias, color] of [
+    [0.17, '#a7bd79'],
+    [0.09, '#c5bf89'],
+    [0, '#e5cb99'],
+  ]) {
+    ctx.strokeStyle = color;
+    for (const { points, width } of paths) {
       ctx.beginPath();
       ctx.moveTo(...points[0]);
-      ctx.bezierCurveTo(...points[1], ...points[2], ...points[3]);
-      ctx.lineWidth = w + bias;
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = color;
+      for (const point of points.slice(1)) ctx.lineTo(...point);
+      ctx.lineWidth = width + bias;
       ctx.stroke();
     }
   }
-  trail(
-    [
-      [-size / 2, 4.2],
-      [-4, 4.8],
-      [4, -0.5],
-      [size / 2, -0.8],
-    ],
-    2.8,
-  );
-  const house = map.placements.find((p) => p.assetId === 'house');
-  if (house) {
-    const x = house.x - 0.22,
-      z = house.z + 1.5;
-    trail(
-      [
-        [x, z],
-        [x, z + 1.75],
-        [x - 0.16, 2.7],
-        [x + 0.9, 2.7],
-      ],
-      1.33,
-    );
-  }
-  const soil = ctx.getImageData(0, 0, 1536, 1536);
   for (let i = 0; i < 12000; i++) {
-    const x = rng() * size,
-      z = rng() * size;
-    if (soil.data[(Math.floor((x / size) * 1536) + Math.floor((z / size) * 1536) * 1536) * 4] !== 229)
-      continue;
+    const x = (rng() - 0.5) * size,
+      z = (rng() - 0.5) * size;
+    if (!onPlazaPath(paths, x, z, -0.09)) continue;
     ctx.fillStyle = i % 3 === 1 ? '#dcc290' : '#edd7ac';
     ctx.beginPath();
-    ctx.ellipse(
-      x - size / 2,
-      z - size / 2,
-      0.026 + rng() * 0.058,
-      0.012 + rng() * 0.033,
-      rng() * 3,
-      0,
-      Math.PI * 2,
-    );
+    ctx.ellipse(x, z, 0.026 + rng() * 0.058, 0.012 + rng() * 0.033, rng() * 3, 0, Math.PI * 2);
     ctx.fill();
   }
   const tex = new T.CanvasTexture(can);
@@ -112,10 +79,12 @@ function meadow(map) {
   ground.receiveShadow = true;
   return ground;
 }
-export function landscape(scene, map) {
+export function landscape(scene, map, assets) {
   scene.background = new T.Color('#bfdfda');
   scene.fog = new T.Fog('#cfe3da', 34, 67);
-  scene.add(meadow(map));
+  const size = Math.max(map.width, map.depth) + 24;
+  const paths = plazaPaths(map, assets, size);
+  scene.add(meadow(size, paths));
   const b = new Clay(),
     rng = random(125),
     w = map.width / 2,
@@ -185,14 +154,14 @@ export function landscape(scene, map) {
   for (let i = 0; i < 150; i++) {
     const x = (rng() - 0.5) * (map.width + 9),
       z = (rng() - 0.5) * (map.depth + 9);
-    if (z > -0.8 && z < 5) continue;
+    if (onPlazaPath(paths, x, z, 0.25)) continue;
     clump(x, z, 0.56 + rng() * 0.55);
   }
   for (const side of [-1, 1]) {
     for (let i = 0; i < 12; i++) {
       const x = side * (w + 1 + rng() * 2),
         z = -d + i * 1.36;
-      if (z > 0.3 && z < 5) continue;
+      if (onPlazaPath(paths, x, z, 1.25)) continue;
       b.ball([x, 0.29, z], [0.82 + rng() * 0.4, 0.63 + rng() * 0.5, 0.88], i % 2 ? '#91b671' : '#83a96a');
     }
   }

@@ -19,7 +19,7 @@ Three.js gives the game and asset inspector the same WebGL rendering path. Nativ
 
 Open **Backstage → Maps**, select the flower bed and edit its transform. Select the resident spawn to follow its character reference, or follow a placed object's asset reference to inspect its model and usages. A placed object has an instance ID independent of its asset. A character keeps its ID through a display-name edit.
 
-Use **Save**, then **Play this map** to run the saved plaza. Move with WASD or arrow keys. Approach Robin and press **E** to talk. Dismiss the conversation to let the resident choose again. Press **R** to restart. Return to Backstage to see the original spawn and authored wetness.
+Use **Save**, then **Play this map** to run the saved plaza. Move with WASD or arrow keys. From the cottage, hold **D** to walk east along the road. Press **W** to step onto the north verge, then **E** near Robin to talk. Dismiss the conversation to let the resident choose again. Press **R** to restart. Return to Backstage to see the original spawn and authored wetness.
 
 The saved project is [content/data/project.json](content/data/project.json). The models are recipes under [content/models](content/models). To experiment in a separate file, stop the server and run the following from the project root.
 
@@ -47,4 +47,4 @@ The desktop acceptance replay uses installed Google Chrome and a temporary copy 
 node tests/desktop-acceptance.js
 ```
 
-[Watch the 30-second gameplay recording](docs/evidence/garden-plaza.mp4) · [See the map editor](docs/evidence/backstage.png)
+[Watch the plaza walkthrough](docs/evidence/garden-plaza.mp4) · [See the map editor](docs/evidence/backstage.png)

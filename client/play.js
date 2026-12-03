@@ -51,7 +51,7 @@ export async function mountPlay(root, { project, map, session: world, focusId, o
   const canvas = renderer.domElement;
   canvas.tabIndex = 0;
   canvas.setAttribute('aria-label', 'Playable plaza');
-  landscape(scene, map);
+  landscape(scene, map, project.assets);
   lighting(scene);
   const fixed = new Map();
   world.placements.forEach((p, i) => {
@@ -84,7 +84,7 @@ export async function mountPlay(root, { project, map, session: world, focusId, o
   const target = new T.Vector3(focus ? focus.x : -0.55, 0.82, focus ? focus.z : -0.5);
   const startTarget = target.clone(),
     desired = target.clone(),
-    offset = new T.Vector3(2.8, 12.7, 21.4);
+    offset = new T.Vector3(0, 12.7, 21.6);
   const aim = () => {
     camera.position.copy(target).add(offset);
     camera.lookAt(target);
@@ -208,13 +208,10 @@ export async function mountPlay(root, { project, map, session: world, focusId, o
       intervals.push(elapsed * 1000);
       if (intervals.length > 3600) intervals.shift();
     }
-    const right =
+    input.x =
       Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft'));
-    const down =
+    input.z =
       Number(keys.has('KeyS') || keys.has('ArrowDown')) - Number(keys.has('KeyW') || keys.has('ArrowUp'));
-    const yaw = Math.atan2(offset.x, offset.z);
-    input.x = right * Math.cos(yaw) + down * Math.sin(yaw);
-    input.z = down * Math.cos(yaw) - right * Math.sin(yaw);
     const dt = Math.min(elapsed, 0.1);
     remainder += dt;
     while (remainder >= 1 / 60) {

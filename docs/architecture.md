@@ -18,7 +18,7 @@ Content definitions, spatial rules, simulation and controllers are JavaScript mo
 
 ## From project file to live plaza
 
-The version-1 document is `content/data/project.json`. Maps, characters and assets use globally unique record IDs. Placement and spawn IDs share a namespace within each map. The map is centred at the origin. X increases east, Z increases south, distance is measured in metres and a zero-degree heading faces +Z.
+The version-1 document is `content/data/project.json`. Maps, characters and assets use globally unique record IDs. Placement and spawn IDs share a namespace within each map. The map is centred at the origin. X increases east, Z increases south, distance is measured in metres and a zero-degree heading faces +Z. The orthographic camera looks north from the south, pitched down. D/Right increases only X and W/Up decreases only Z. Diagonal input is normalized in the simulation. Play and Backstage draw the east–west road and entrance paths from `content/plaza-paths.js`. Each entrance starts at the same local step anchor used by the cottage model, transformed by its placement.
 
 | Record | Authored fields and references |
 | --- | --- |

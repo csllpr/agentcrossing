@@ -3,14 +3,14 @@
   "maps": [
     {
       "id": "garden-plaza", "name": "Garden Plaza", "width": 22, "depth": 16,
-      "player": { "assetId": "player", "x": -4.4, "z": 2, "rotation": 65 },
+      "player": { "assetId": "player", "x": -5, "z": 2, "rotation": 90 },
       "placements": [
         { "id": "house-01", "assetId": "house", "x": -5, "z": -3.5, "rotation": 0 },
         { "id": "tree-01", "assetId": "tree", "x": 1, "z": -3, "rotation": 0 },
-        { "id": "bed-01", "assetId": "flower-bed", "x": 5.4, "z": 1.7, "rotation": 0, "wet": false }
+        { "id": "bed-01", "assetId": "flower-bed", "x": 5, "z": -0.5, "rotation": 0, "wet": false }
       ],
       "spawns": [
-        { "id": "robin-spawn", "characterId": "robin", "x": -2, "z": 0.7, "rotation": 78, "targetId": "bed-01", "toolAssetId": "watering-can" }
+        { "id": "robin-spawn", "characterId": "robin", "x": -2, "z": -0.5, "rotation": 90, "targetId": "bed-01", "toolAssetId": "watering-can" }
       ]
     }
   ],

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { COTTAGE_STEP } from '../content/plaza-paths.js';
 import { Clay, group, random } from './geometry.js';
 
 function cottage(r) {
@@ -43,7 +44,7 @@ function cottage(r) {
   b.cylinder([0, 3.1, 1.86], 0.33, 0.33, 0.07, r.glass, 24, [Math.PI / 2, 0, 0]);
   b.box([0, 3.1, 1.91], [0.64, 0.065, 0.04], r.trim);
   b.box([0, 3.1, 1.91], [0.065, 0.64, 0.04], r.trim);
-  const doorX = -0.22;
+  const doorX = COTTAGE_STEP.x;
   b.box([doorX, 1.25, 1.77], [1.24, 2.0, 0.17], r.wood, 0.07);
   b.box([doorX, 1.24, 1.87], [1.03, 1.83, 0.12], r.door, 0.06);
   b.box([doorX, 1.6, 1.944], [0.65, 0.59, 0.03], r.trim, 0.065);
@@ -52,7 +53,7 @@ function cottage(r) {
   b.box([doorX, 1.6, 1.988], [0.05, 0.49, 0.023], r.trim);
   b.ball([doorX + 0.35, 1.03, 1.97], [0.084, 0.084, 0.068], '#ecd286');
   b.box([doorX, 0.22, 1.99], [1.45, 0.25, 0.7], '#c8b499', 0.085);
-  b.box([doorX, 0.105, 2.39], [1.68, 0.17, 0.46], '#ddd0ae', 0.085);
+  b.box([doorX, 0.105, COTTAGE_STEP.z], [1.68, 0.17, 0.46], '#ddd0ae', 0.085);
   for (const x of [-1.51, 1.3]) {
     b.box([x, 1.45, 1.795], [0.94, 0.96, 0.14], r.wood, 0.045);
     b.box([x, 1.45, 1.88], [0.76, 0.77, 0.08], r.glass, 0.035);

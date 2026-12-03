@@ -1,5 +1,6 @@
 import { esc, stamp } from './symbols.js';
 import { WATER_RANGE } from '../sim/spatial.js';
+import { plazaPaths } from '../content/plaza-paths.js';
 
 const rounded = (n) => Math.round(n * 10) / 10;
 
@@ -130,33 +131,19 @@ export function drawMap(map, project, selectedId, view) {
     const c = project.characters.find((c) => c.id === s.characterId);
     add(s, c?.appearanceAssetId || 'gardener', c?.name || s.id, true);
   }
+  const bounds = `x="${-map.width / 2}" y="${-map.depth / 2}" width="${map.width}" height="${map.depth}"`;
+  const paths = plazaPaths(map, project.assets)
+    .map(({ width, points }) => {
+      const vertices = points.map(([x, z]) => x + ',' + z).join(' ');
+      return `<polyline points="${vertices}" stroke-width="${width}"/>`;
+    })
+    .join('');
   return (
-    '<defs><pattern id="bs-grid" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0H0V1" fill="none" stroke="#8ca383" stroke-width=".034"/></pattern><pattern id="bs-grass" width="3.7" height="2.3" patternUnits="userSpaceOnUse"><path d="m.33 1-.09-.15m.09.15.06-.19m2.14.85.05-.13" fill="none" stroke="#a6b98f" stroke-width=".043"/></pattern></defs>' +
-    '<rect x="' +
-    -map.width / 2 +
-    '" y="' +
-    -map.depth / 2 +
-    '" width="' +
-    map.width +
-    '" height="' +
-    map.depth +
-    '" fill="#dbe3be" stroke="#7d9b78" stroke-width=".08"/>' +
-    ['bs-grid', 'bs-grass']
-      .map(
-        (id) =>
-          '<rect x="' +
-          -map.width / 2 +
-          '" y="' +
-          -map.depth / 2 +
-          '" width="' +
-          map.width +
-          '" height="' +
-          map.depth +
-          '" fill="url(#' +
-          id +
-          ')"/>',
-      )
-      .join('') +
+    '<defs><pattern id="bs-grid" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0H0V1" fill="none" stroke="#8ca383" stroke-width=".034"/></pattern><pattern id="bs-grass" width="3.7" height="2.3" patternUnits="userSpaceOnUse"><path d="m.33 1-.09-.15m.09.15.06-.19m2.14.85.05-.13" fill="none" stroke="#a6b98f" stroke-width=".043"/></pattern>' +
+    `<clipPath id="bs-terrain"><rect ${bounds}/></clipPath></defs>` +
+    `<rect ${bounds} fill="#dbe3be"/><rect ${bounds} fill="url(#bs-grass)"/>` +
+    `<g clip-path="url(#bs-terrain)" fill="none" stroke="#e5cb99" stroke-linecap="round" stroke-linejoin="round">${paths}</g>` +
+    `<rect ${bounds} fill="url(#bs-grid)" stroke="#7d9b78" stroke-width=".08"/>` +
     links +
     markers
       .sort((a, b) => a.z - b.z)

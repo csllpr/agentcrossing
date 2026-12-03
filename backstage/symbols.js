@@ -1,3 +1,5 @@
+import { COTTAGE_STEP } from '../content/plaza-paths.js';
+
 export const esc = (value) =>
   String(value ?? '').replace(
     /[&<>"']/g,
@@ -54,15 +56,25 @@ export const glyph = (id) =>
     player: 'people',
   })[id] || 'box';
 
+// Draw in local X/Z metres with +Z down. The map applies the placement heading to the whole stamp.
 export function stamp(assetId) {
   switch (assetId) {
     case 'house':
-      return '<g stroke="#855845" stroke-width=".055"><rect x="-2.26" y="-1.87" width="4.52" height="3.6" rx=".16" fill="#ead5a8"/><path d="m-2.48-1.91 4.96 0v3.05h-4.96z" fill="#d88b68"/><path d="m-2.48-.43.58-1.48h3.8l.58 1.48-2.48.32z" fill="#e8a080"/><path d="m-2.48-.43 2.48.32 2.48-.32m-4.7 1.15 4.44 0M-2.12.38h4.24" fill="none"/><rect x="-.48" y="1.15" width=".96" height=".52" fill="#9f7352"/><rect x="1.16" y="-1.94" width=".48" height=".68" fill="#ac7961"/></g>';
+      return `<g stroke="#855845" stroke-width=".045" stroke-linejoin="round">
+        <rect x="${COTTAGE_STEP.x - 0.84}" y="${COTTAGE_STEP.z - 0.23}" width="1.68" height=".46" rx=".06" fill="#ddd0ae"/>
+        <rect x="${COTTAGE_STEP.x - 0.725}" y="1.64" width="1.45" height=".7" rx=".06" fill="#c8b499"/>
+        <rect x="-2.48" y="-2.04" width="4.96" height="4.08" rx=".08" fill="#d88b68"/>
+        <path d="M0-2.04H2.43Q2.48-2.04 2.48-1.99v3.98q0 .05-.05.05H0Z" fill="#c77a5e"/>
+        <path d="M-1.65-2.03v4.06m.83-4.06v4.06M.82-2.03v4.06m.83-4.06v4.06" fill="none" opacity=".48"/>
+        <path d="M0-2.08v4.16" stroke="#f1b18b" stroke-width=".14"/>
+        <rect x=".975" y="-1.01" width=".71" height=".74" rx=".05" fill="#ead4ad"/>
+        <rect x="1.12" y="-.855" width=".42" height=".43" rx=".03" fill="#8a6b5a"/>
+      </g>`;
     case 'tree':
-      return '<g stroke="#517e52" stroke-width=".05"><path d="M-.55 1.3h1.1l-.25.39h-.6z" fill="#916b44"/><path d="M-.88-1.13c.15-.73 1.26-.78 1.65-.21.8-.06 1.21.58 1 1.18.54.71-.06 1.51-.73 1.51-.33.69-1.41.74-1.99.27-.91.01-1.5-.89-1.14-1.58-.33-.49.2-1.24 1.21-1.17Z" fill="#8bac76"/><path d="M-1.22.66c.42.34.82.09.92-.11.63.49 1.25.16 1.37-.25.28.13.53.08.7-.06" fill="none"/><circle cx="-.71" cy="-.26" r=".17" fill="#d69261"/><circle cx=".55" cy=".37" r=".17" fill="#d69261"/></g>';
+      return '<g stroke="#517e52" stroke-width=".05"><path d="M-.88-1.13c.15-.73 1.26-.78 1.65-.21.8-.06 1.21.58 1 1.18.54.71-.06 1.51-.73 1.51-.33.69-1.41.74-1.99.27-.91.01-1.5-.89-1.14-1.58-.33-.49.2-1.24 1.21-1.17Z" fill="#8bac76"/><path d="M-1.22.66c.42.34.82.09.92-.11.63.49 1.25.16 1.37-.25.28.13.53.08.7-.06" fill="none"/><circle cx="-.71" cy="-.26" r=".17" fill="#d69261"/><circle cx=".55" cy=".37" r=".17" fill="#d69261"/></g>';
     case 'flower-bed':
       return (
-        '<rect x="-1.35" y="-.88" width="2.7" height="1.76" fill="#aa815e" stroke="#805e47" stroke-width=".06" rx=".2"/>' +
+        '<rect x="-1.29" y="-.78" width="2.58" height="1.56" fill="#aa815e" stroke="#805e47" stroke-width=".06" rx=".2"/>' +
         [-0.8, 0, 0.8]
           .flatMap((x, i) =>
             [-0.41, 0.36].map(
@@ -79,9 +91,22 @@ export function stamp(assetId) {
           .join('')
       );
     case 'gardener':
-      return '<circle cy=".15" r=".57" fill="#457567"/><path d="m-.52-.18-.04-.63.38.2q.18-.1.37 0l.35-.24-.02.72a.53.45 0 1 1-1.04-.05" fill="#c58e65" stroke="#80583c" stroke-width=".065"/><circle cx="-.21" cy="-.12" r=".05" fill="#4b4640"/><circle cx=".18" cy="-.12" r=".05" fill="#4b4640"/>';
+      return `<g>
+        <path d="M.06-.18Q.4-.72.14-.81" fill="none" stroke="#a97452" stroke-width=".12" stroke-linecap="round"/>
+        <ellipse cy="-.07" rx=".41" ry=".33" fill="#658e6e"/>
+        <path d="M-.42-.1l-.06-.38.31.17q.17-.05.34 0l.31-.17-.06.38a.43.39 0 1 1-.84 0Z" fill="#d39a6c" stroke="#80583c" stroke-width=".045"/>
+        <path d="M-.17.21q.17-.1.34 0-.05.17-.17.18-.12-.01-.17-.18" fill="#f8e2bc"/>
+        <circle cx="-.18" cy=".12" r=".045" fill="#4b4640"/><circle cx=".18" cy=".12" r=".045" fill="#4b4640"/>
+        <circle cy=".27" r=".047" fill="#80583c"/>
+      </g>`;
     case 'player':
-      return '<circle cy=".1" r=".44" fill="#667e89"/><circle cy="-.14" r=".31" fill="#ac896d"/>';
+      return `<g>
+        <ellipse cy="-.07" rx=".39" ry=".29" fill="#667e89"/>
+        <ellipse cy=".08" rx=".31" ry=".28" fill="#dfae88"/>
+        <circle cy=".35" r=".045" fill="#ba856a"/>
+        <ellipse cy="-.05" rx=".4" ry=".31" fill="#c59b66"/>
+        <ellipse cy="-.08" rx=".30" ry=".23" fill="#dfbb82"/>
+      </g>`;
     default:
       return '<rect x="-.4" y="-.4" width=".8" height=".8" rx=".1" fill="#b8ac88"/>';
   }
