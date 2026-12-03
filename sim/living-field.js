@@ -24,6 +24,10 @@ export function fieldActions(ctx, actor, t, add) {
     return good('Caught ' + fmt(id) + '! Recorded in your field journal.');
   };
   if (t.kind === 'stream') {
+    if (!t.water || surfaceAt(world.map, t.water.x, t.water.z).kind !== 'river') {
+      add('observe', 'Inspect the dry riverbank', () => good('There is no open water at this bank.'));
+      return;
+    }
     if (!a.swimming) {
       if (!a.cast) {
         add('bait', 'Scatter crumb bait', () => {

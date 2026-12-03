@@ -1,4 +1,4 @@
-import { lifeStations, specimenIds } from '../content/living.js';
+import { lifeStations, specimenIds, marketProvider } from '../content/living.js';
 import { POCKET_LIMIT, STACK_LIMIT } from './pockets.js';
 
 const record = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -31,6 +31,7 @@ export function validateLivingSnapshot(s, world) {
         text(v.name) &&
         text(v.icon) &&
         positive(v.price) &&
+        (v.actions === undefined || every(v.actions, text)) &&
         (v.durability === undefined || positive(v.durability)),
     ),
     'item catalog',
@@ -70,11 +71,19 @@ export function validateLivingSnapshot(s, world) {
     ) && unique(s.sites.map((t) => t.id)),
     'facilities',
   );
+  const expectedSites = world.living.state.sites;
+  check(
+    s.sites.length === expectedSites.length &&
+      expectedSites.every((expected) => s.sites.some((t) => t.id === expected.id)),
+    'missing facility',
+  );
+  check(s.pouchOwner == null || person(s.pouchOwner), 'pouch owner');
+  const issued = (id) => /^item-[1-9]\d*$/.test(id) && Number(id.slice(5)) <= s.next;
   const ids = new Set();
   function stack(v) {
     if (
       !record(v) ||
-      !text(v.id) ||
+      !issued(v.id) ||
       ids.has(v.id) ||
       !item(v.definitionId) ||
       !positive(v.count) ||
@@ -127,6 +136,13 @@ export function validateLivingSnapshot(s, world) {
       'fishing line',
     );
     check(!a.swing || Number.isFinite(a.swing.expires), 'net');
+    check(
+      !a.gesture ||
+        (text(a.gesture.type) &&
+          Number.isFinite(a.gesture.until) &&
+          (!a.gesture.find || item(a.gesture.find))),
+      'gesture',
+    );
   }
   check(
     every(s.storage, stack) && entries(s.chests, (id, items) => text(id) && every(items, stack)),
@@ -142,7 +158,8 @@ export function validateLivingSnapshot(s, world) {
       record(s.merchant) &&
         s.merchant.role === 'vendor' &&
         s.merchant.id === 'village-merchant' &&
-        natural(s.merchant.balance),
+        natural(s.merchant.balance) &&
+        (s.merchant.openingBalance === undefined || natural(s.merchant.openingBalance)),
       'merchant',
     );
   for (const k of ['stock', 'stockQuota'])
@@ -163,6 +180,7 @@ export function validateLivingSnapshot(s, world) {
       (l) =>
         record(l) &&
         positive(l.serial) &&
+        l.serial <= s.next &&
         item(l.itemId) &&
         person(l.actorId) &&
         positive(l.day) &&
@@ -172,6 +190,13 @@ export function validateLivingSnapshot(s, world) {
     ),
     'ledger',
   );
+  check(unique(s.ledger.map((row) => row.serial)), 'receipt numbers');
+  if (s.merchant)
+    check(
+      s.merchant.balance ===
+        (s.merchant.openingBalance ?? marketProvider.balance) - s.ledger.reduce((sum, l) => sum + l.coins, 0),
+      'merchant till',
+    );
   check(
     every(
       s.favours,

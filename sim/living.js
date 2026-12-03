@@ -310,11 +310,11 @@ export function createLiving(world, project) {
   function restore(data) {
     validateLivingSnapshot(data, world);
     const migrated = structuredClone(data);
-    if (!migrated.merchant)
-      migrated.merchant = {
-        ...marketProvider,
-        balance: Math.max(0, marketProvider.balance - migrated.ledger.reduce((sum, l) => sum + l.coins, 0)),
-      };
+    if (!migrated.merchant) {
+      const net = migrated.ledger.reduce((sum, row) => sum + row.coins, 0);
+      const openingBalance = Math.max(marketProvider.balance, net);
+      migrated.merchant = { ...marketProvider, openingBalance, balance: openingBalance - net };
+    }
     Object.assign(state, migrated);
   }
   function roomEntries(actor, targetId) {

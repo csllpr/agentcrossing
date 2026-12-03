@@ -61,15 +61,19 @@ export function createSites(world, project) {
       protectedPoints.every((p) => distance(p, point) > 1.5)
     );
   }
-  const shore = bank(map, nav, map.lifeStations?.stream || layout.stream || map.player);
+  const stream = map.lifeStations?.stream;
+  const bankOrigin = stream?.placementId ? map.placements.find((p) => p.id === stream.placementId) : stream;
+  const shore = bank(map, nav, bankOrigin || layout.stream || map.player);
   for (const [kind, name] of Object.entries(lifeStations)) {
     const override = map.lifeStations?.[kind];
     let point;
     let bound;
     if (override?.placementId) bound = map.placements.find((p) => p.id === override.placementId);
     else if (!override && kind === 'shop') bound = map.placements.find((p) => p.assetId === 'market-stall');
-    if (bound) point = { x: bound.x, z: bound.z, placementId: bound.id };
-    else if (kind === 'stream' && shore) point = shore;
+    if (kind === 'stream' && shore) {
+      point = shore;
+      bound = null;
+    } else if (bound) point = { x: bound.x, z: bound.z, placementId: bound.id };
     else if (override) point = { ...override };
     else {
       const { x, z } = layout[kind] || { x: 3.8, z: 4.4 };

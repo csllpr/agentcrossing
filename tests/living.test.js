@@ -177,6 +177,9 @@ test('malformed activity snapshots preserve the live wallet, item identity and a
     (s) => (s.actors.player.cast = { toolId: 'missing', bite: 2, expires: 4, hooked: true }),
     (s) => (s.chests.room = [s.actors.player.pockets[0]]),
     (s) => (s.stock.rod = -2),
+    (s) => (s.next = 0),
+    (s) => s.sites.pop(),
+    (s) => s.merchant.balance++,
     (s) => s.orders.push({ id: 'oops', itemId: 'rod', owner: 'missing', due: 20 }),
     (s) => (s.sites[0].x = null),
     (s) => (s.museum.fish = { donor: 'missing', day: 1 }),
@@ -190,4 +193,33 @@ test('malformed activity snapshots preserve the live wallet, item identity and a
     assert.throws(() => l.restore(candidate), /snapshot/);
     assert.deepEqual(l.snapshot(), snapshot);
   }
+});
+
+test('market quotes match paid orders and the restored merchant till balances both sides of a sale', () => {
+  const w = game('garden-plaza'),
+    { l, actor, near, act, account } = actorDriver(w, false);
+  near('shop');
+  const till = l.state.merchant.balance,
+    balance = account().balance;
+  const quote = act('quote', { itemId: 'crop' });
+  assert.match(quote.reason, /9 coins/);
+  act('buy', { itemId: 'crop' });
+  act('sell', { itemId: 'crop' });
+  assert.equal(l.state.merchant.balance + account().balance, till + balance);
+  assert.equal(l.state.merchant.balance, till + 4);
+  assert.equal(l.state.ledger[0].providerId, l.state.merchant.id);
+  const old = l.snapshot();
+  delete old.merchant;
+  l.restore(old);
+  assert.equal(l.state.merchant.balance, till + 4);
+  assert.equal(l.account(actor).balance, balance - 4);
+});
+test('a riverbank bound to an authored landmark finds an open water entry nearby', () => {
+  const p = structuredClone(project),
+    map = p.maps.find((m) => m.id === 'garden-plaza');
+  map.lifeStations = { stream: { placementId: 'bank-tree' } };
+  const w = createWorld(p, map.id);
+  const t = w.living.targets(w.player).find((t) => t.kind === 'stream');
+  assert.ok(t.water);
+  assert.ok(t.x > map.terrain.features.find((f) => f.kind === 'river').x);
 });

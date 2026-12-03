@@ -35,7 +35,7 @@ export const lifeLayouts = {
     },
     stream: {
       x: 5.5,
-      z: 4,
+      z: 8,
     },
     meadow: {
       x: 2,
