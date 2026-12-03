@@ -2,7 +2,8 @@ import { good, refusal, receive, countOf } from './pockets.js';
 
 function selectTool(ctx, actor, id) {
   const held = ctx.equipped(actor);
-  if (held?.definitionId !== id) return refusal('Equip the ' + ctx.fmt(id) + ' from your pockets.');
+  if ((ctx.state.items[held?.definitionId]?.heldForm || held?.definitionId) !== id)
+    return refusal('Equip the ' + ctx.fmt(id) + ' from your pockets.');
   if (!held.durability)
     return refusal('Your ' + ctx.fmt(id) + ' is broken. Buy a replacement at the market.');
 }
@@ -251,11 +252,13 @@ function market(ctx, actor, add) {
   const a = account(actor);
   const priceFor = (id) => s.items[id].price + (id === 'crop' ? (s.day * 3) % 5 : 0);
   function log(type, id, coins) {
+    s.merchant.balance -= coins;
     s.ledger.push({
       serial: ++s.next,
       type,
       itemId: id,
       actorId: actor.id,
+      providerId: s.merchant.id,
       day: s.day,
       coins,
       balance: a.balance,
@@ -266,6 +269,22 @@ function market(ctx, actor, add) {
   );
   for (const [id, n] of Object.entries(s.stock)) {
     const price = priceFor(id);
+    add(
+      'quote',
+      'Quote ' + fmt(id),
+      () =>
+        good(
+          fmt(id) +
+            ' costs ' +
+            price +
+            ' coins. The keeper pays ' +
+            Math.max(1, Math.floor(price * 0.65)) +
+            ' coins for one. ' +
+            n +
+            ' in stock.',
+        ),
+      { itemId: id },
+    );
     if (!n) continue;
     for (const type of ['buy', 'order'])
       add(
@@ -290,6 +309,7 @@ function market(ctx, actor, add) {
       'sell',
       'Sell ' + fmt(id) + ' · ' + price + ' coins',
       () => {
+        if (s.merchant.balance < price) return refusal('The till has too few coins for this sale.');
         const result = trade(actor, { coins: price, take: { [id]: 1 } });
         if (!result.ok) return result;
         log('sell', id, price);

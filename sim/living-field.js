@@ -34,8 +34,7 @@ export function fieldActions(ctx, actor, t, add) {
         });
         add('cast', 'Cast a line', () => {
           const tool = ctx.equipped(actor);
-          if (tool?.definitionId !== 'rod' || !tool.durability)
-            return refusal('Equip a sound brook rod first.');
+          if (!tool || !tool.durability) return refusal('Equip a sound brook rod first.');
           if (!s.fish) return refusal('No shadows left. Scatter some bait.');
           const bite = now + 1 + random(s) * 2;
           a.cast = { bite, expires: bite + 5, hooked: false, toolId: tool.id };
@@ -61,8 +60,7 @@ export function fieldActions(ctx, actor, t, add) {
           return withTool(ctx, actor, 'rod', () => catchItem('fish', 'fish'));
         });
       add('swim', 'Enter the water', () => {
-        if (ctx.equipped(actor)?.definitionId !== 'swimwear')
-          return refusal('Equip the river suit before swimming.');
+        if (!ctx.equipped(actor)) return refusal('Equip the river suit before swimming.');
         if (!t.water) return refusal('There is no safe water entry at this bank.');
         a.swimming = true;
         a.diving = false;
@@ -90,7 +88,7 @@ export function fieldActions(ctx, actor, t, add) {
     if (!a.swing)
       add('swing', 'Swing butterfly net', () => {
         const tool = ctx.equipped(actor);
-        if (tool?.definitionId !== 'net' || !tool.durability) return refusal('Equip a butterfly net.');
+        if (!tool || !tool.durability) return refusal('Equip a butterfly net.');
         if (!s.bugs) return refusal('The moths have scattered until tomorrow.');
         a.swing = { expires: now + 4 };
         return good('A mintwing is in reach. Close the net!');
@@ -196,14 +194,12 @@ export function fieldActions(ctx, actor, t, add) {
         'send',
         'Send a field-club postcard to ' + other.id,
         () => {
-          ctx
-            .account(other)
-            .mail.push({
-              id: ctx.nextId(),
-              from: actor.id,
-              body: 'Meet me on the music lawn after the market!',
-              read: false,
-            });
+          ctx.account(other).mail.push({
+            id: ctx.nextId(),
+            from: actor.id,
+            body: 'Meet me on the music lawn after the market!',
+            read: false,
+          });
           return good('Postcard sent to ' + other.id + '.');
         },
         { instanceId: other.id },

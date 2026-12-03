@@ -1,4 +1,5 @@
 // Low-poly painted wood, clay and woven objects from the field club's catalog.
+import * as T from 'three';
 import { riverbed } from './riverbed.js';
 import { Clay, group } from './geometry.js';
 import { surfaceAt } from '../content/terrain.js';
@@ -271,10 +272,20 @@ export function createLivingView(world) {
     fixtures = new Map(),
     actors = new Map(),
     loose = new Map();
-  const moth = group(root),
-    float = group(root),
-    fish = group(root),
-    bubbles = group(root);
+  root.userData.managesLocations = true;
+  const outdoor = group(root);
+  const moth = group(outdoor),
+    float = group(outdoor),
+    fish = group(outdoor),
+    bubbles = group(outdoor);
+  let eyeCamera;
+  const viewpoint = group(root),
+    eyeGrip = group(viewpoint, [0.29, -0.29, -0.52]),
+    tip = new T.Vector3();
+  eyeGrip.scale.setScalar(0.54);
+  eyeGrip.rotation.set(-0.7, -0.52, -0.34);
+  let eyeItem, eyeModel, sourceCan;
+  const lineMaterial = new T.LineBasicMaterial({ color: '#e2dfc9', transparent: true, opacity: 0.74 });
   const sculpt = (target, draw) => {
     const b = new Clay();
     draw(b);
@@ -305,13 +316,50 @@ export function createLivingView(world) {
       b.box([0, 0.83, z * 1.03], [0.055, 0.35, 0.031], cream, 0.03);
     });
     vest.visible = false;
-    actors.set(actor.id, { actor, model, held: null, tool: null, vest });
+    if (actor === world.player) sourceCan = model.userData.grip?.children[0];
+    const geometry = new T.BufferGeometry();
+    geometry.setAttribute('position', new T.BufferAttribute(new Float32Array(6), 3));
+    const line = new T.Line(geometry, lineMaterial);
+    line.frustumCulled = false;
+    line.visible = false;
+    outdoor.add(line);
+    actors.set(actor.id, { actor, model, held: null, tool: null, vest, line, prize: null, find: null });
   }
   function update(firstPerson = false) {
     const l = world.living;
     if (!l) return;
     const s = l.state;
-    root.visible = world.player.location === 'outdoors';
+    outdoor.visible = world.player.location === 'outdoors';
+    viewpoint.visible = !!(firstPerson && eyeCamera);
+    if (viewpoint.visible) {
+      viewpoint.position.copy(eyeCamera.position);
+      viewpoint.quaternion.copy(eyeCamera.quaternion);
+      const a = l.account(world.player),
+        held = l.equipped(world.player)?.definitionId;
+      const found = a.gesture?.find;
+      const id = found || held;
+      if (eyeItem !== id) {
+        if (eyeModel) {
+          if (eyeItem === 'watering-can') eyeModel.removeFromParent();
+          else clear(eyeModel);
+        }
+        if (found) {
+          eyeModel = group();
+          sculpt(eyeModel, (b) => specimen(b, found, 0, 0.38, 0, 1.5));
+        } else if (id === 'watering-can' && sourceCan) {
+          eyeModel = sourceCan.clone();
+          eyeModel.visible = true;
+        } else eyeModel = heldTool(id);
+        eyeModel.scale.setScalar(id === 'watering-can' ? 0.73 : 1);
+        if (id === 'watering-can') eyeModel.rotation.y = Math.PI;
+        eyeGrip.add(eyeModel);
+        eyeItem = id;
+      }
+      eyeGrip.rotation.x = found ? -0.23 : -0.7;
+      if (held === 'watering-can' && world.player.mode === 'watering')
+        eyeGrip.rotation.z = -0.34 - world.player.progress * 0.65;
+      else eyeGrip.rotation.z = -0.34;
+    }
     under.update(world.player, firstPerson && l.account(world.player).diving, world.time);
     for (const t of s.sites) {
       const key = signatures[t.kind]?.(s) ?? true;
@@ -321,7 +369,7 @@ export function createLivingView(world) {
         const model = drawStation(t, s);
         entry = { key, model };
         fixtures.set(t.id, entry);
-        root.add(model);
+        outdoor.add(model);
       }
       entry.model.position.set(t.x, surfaceAt(world.map, t.x, t.z).height, t.z);
       if (t.kind === 'balloon') entry.model.position.y += s.balloon ? Math.sin(world.time * 1.5) * 0.06 : 0;
@@ -359,7 +407,7 @@ export function createLivingView(world) {
         loose.set(d.id, mesh);
       }
       mesh.visible = d.location === world.player.location;
-      mesh.position.set(d.x, surfaceAt(world.map, d.x, d.z).height, d.z);
+      mesh.position.set(d.x, d.location === 'outdoors' ? surfaceAt(world.map, d.x, d.z).height : 0, d.z);
     }
     for (const [id, mesh] of loose)
       if (!s.ground.some((d) => d.id === id)) {
@@ -370,13 +418,33 @@ export function createLivingView(world) {
       const { actor, model } = view,
         a = l.account(actor);
       if (!a) continue;
-      const held = l.equipped(actor)?.definitionId;
+      const id = l.equipped(actor)?.definitionId,
+        held = s.items[id]?.heldForm || id;
       view.vest.visible = held === 'swimwear';
       if (view.held !== held) {
         if (view.tool) clear(view.tool);
         view.tool = heldTool(held);
         model.userData.grip?.add(view.tool);
         view.held = held;
+      }
+      view.line.visible = !!a.cast && actor.location === 'outdoors';
+      if (view.line.visible) {
+        const rod = actor === world.player && viewpoint.visible ? eyeModel : view.tool;
+        rod?.localToWorld(tip.set(0.36, 1.14, 0.045));
+        const attr = view.line.geometry.attributes.position;
+        attr.setXYZ(0, tip.x, tip.y, tip.z);
+        attr.setXYZ(1, float.position.x, float.position.y, float.position.z);
+        attr.needsUpdate = true;
+      }
+      const find = a.gesture?.find;
+      if (view.find !== find) {
+        if (view.prize) clear(view.prize);
+        view.prize = null;
+        if (find) {
+          view.prize = group(model, a.gesture.type === 'eat' ? [0, 1.29, 0.38] : [-0.39, 1.72, 0.3]);
+          sculpt(view.prize, (b) => specimen(b, find, 0, 0, 0, 1.7));
+        }
+        view.find = find;
       }
       const arms = model.userData.arms;
       if (!arms?.length) continue;
@@ -423,8 +491,17 @@ export function createLivingView(world) {
     },
     update,
     bindActor,
+    bindFirstPerson(camera) {
+      eyeCamera = camera;
+    },
     dispose() {
       for (const v of actors.values()) if (v.tool) clear(v.tool);
+      if (eyeItem === 'watering-can') eyeModel?.removeFromParent();
+      for (const v of actors.values()) {
+        clear(v.vest);
+        if (v.prize) clear(v.prize);
+      }
+      lineMaterial.dispose();
       under.dispose();
       clear(root);
     },

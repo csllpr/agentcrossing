@@ -1,4 +1,4 @@
-import { lifeItems, lifeRecipes, starterStock } from '../content/living.js';
+import { lifeItems, lifeRecipes, starterStock, requiredTool, marketProvider } from '../content/living.js';
 import { createSites } from './living-sites.js';
 import { pocketStore, good, refusal, POCKET_LIMIT, STACK_LIMIT, receive } from './pockets.js';
 import { economyActions, storageActions } from './living-economy.js';
@@ -22,6 +22,7 @@ export function createLiving(world, project) {
     chests: {},
     stock: { ...starterStock, ...kit.stock },
     stockQuota: { ...starterStock, ...kit.stock },
+    merchant: { ...marketProvider },
     ledger: [],
     orders: [],
     day: world.day || 1,
@@ -108,13 +109,26 @@ export function createLiving(world, project) {
     if (target.placementId) return world.distanceTo(actor, target.placementId) <= 1.7;
     return distance(actor, target) <= 1.85 && navigation(actor).terrainConnected(actor, target);
   }
+  function uses(actor, type, form) {
+    const held = equipped(actor),
+      definition = held && state.items[held.definitionId];
+    return (
+      !!definition &&
+      (definition.heldForm || definition.id) === form &&
+      held.durability !== 0 &&
+      (definition.actions || lifeItems[form]?.actions || []).includes(type)
+    );
+  }
   function entries(actor, targetFilter) {
     if (!account(actor)) addActor(actor);
     const out = [];
     const a = account(actor);
     let targetId = 'life:pockets';
-    const add = (type, label, run, fields = {}) =>
-      out.push({ action: { type, targetId, label, ...fields }, run });
+    const add = (type, label, run, fields = {}) => {
+      const tool = requiredTool(type, targetId);
+      const requirement = tool ? { requiredTool: tool, available: uses(actor, type, tool) } : {};
+      out.push({ action: { type, targetId, label, ...fields, ...requirement }, run });
+    };
     const ownInstance = (s) => ({ instanceId: s.id });
     if (!targetFilter || targetFilter === targetId) {
       personalField(ctx, actor, add);
@@ -237,11 +251,29 @@ export function createLiving(world, project) {
         ['itemId', 'instanceId', 'recipeId'].every((k) => offered[k] === action[k]),
     );
     if (!match) return refusal('Move closer or check what is available here.');
+    if (match.action.available === false)
+      return refusal('Equip a working ' + fmt(match.action.requiredTool) + ' that supports this action.');
     const result = match.run();
     if (result.ok) {
       const a = account(actor);
       if (a.cast && equipped(actor)?.id !== a.cast.toolId) a.cast = null;
-      a.gesture = { type: action.type, until: world.time + 1.1 };
+      const find =
+        action.type === 'eat'
+          ? action.itemId
+          : action.type === 'reel'
+            ? 'fish'
+            : action.type === 'catch'
+              ? action.targetId === 'life:stream'
+                ? 'creature'
+                : 'bug'
+              : {
+                  identify: 'fossil',
+                  excavate: 'unassessed',
+                  shoot: 'present',
+                  unwrap: 'art',
+                  harvest: 'crop',
+                }[action.type];
+      a.gesture = { type: action.type, ...(find ? { find } : {}), until: world.time + 1.1 };
     }
     return result;
   }
@@ -273,7 +305,13 @@ export function createLiving(world, project) {
   }
   function restore(data) {
     validateLivingSnapshot(data, world);
-    Object.assign(state, structuredClone(data));
+    const migrated = structuredClone(data);
+    if (!migrated.merchant)
+      migrated.merchant = {
+        ...marketProvider,
+        balance: Math.max(0, marketProvider.balance - migrated.ledger.reduce((sum, l) => sum + l.coins, 0)),
+      };
+    Object.assign(state, migrated);
   }
   function roomEntries(actor, targetId) {
     const result = [];
@@ -319,6 +357,7 @@ export function createLiving(world, project) {
     account,
     equipped,
     trade,
+    uses,
     wear,
     targets,
     addActor,

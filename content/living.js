@@ -106,12 +106,24 @@ const toolVerbs = {
   sling: ['aim', 'shoot'],
   pole: ['vault'],
   ladder: ['climb'],
-  swimwear: ['swim', 'dive', 'surface'],
+  swimwear: ['swim', 'dive', 'catch', 'surface'],
 };
 for (const [id, actions] of Object.entries(toolVerbs)) {
   Object.assign(lifeItems[id], { actions, heldForm: id });
 }
 lifeItems['watering-can'].appearanceAssetId = 'watering-can';
+
+export function requiredTool(type, targetId) {
+  if (type === 'catch') return targetId === 'life:stream' ? 'swimwear' : 'net';
+  if (type === 'surface') return null;
+  return Object.keys(toolVerbs).find((id) => toolVerbs[id].includes(type)) || null;
+}
+export const marketProvider = {
+  id: 'village-merchant',
+  role: 'vendor',
+  name: 'Market keeper',
+  balance: 1500,
+};
 
 export function validateLifeKit(project, report) {
   const isRecord = (v) => v && typeof v === 'object' && !Array.isArray(v);

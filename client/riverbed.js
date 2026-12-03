@@ -28,7 +28,7 @@ export function riverbed() {
   sphere.setAttribute('color', new T.BufferAttribute(colors, 3));
   const shell = new T.Mesh(sphere, new T.MeshBasicMaterial({ side: T.BackSide, vertexColors: true }));
   scene.add(shell);
-  b.cylinder([0, -1.42, 0], 4.7, 4.75, 0.18, '#8ca28b', 32);
+  b.box([0, -1.42, 0], [7.01, 0.18, 7.01], '#b3b394');
   for (let i = 0; i < 35; i++) {
     const a = i * 2.39996,
       r = 1.25 + (i % 7) * 0.43,

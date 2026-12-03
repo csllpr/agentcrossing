@@ -121,7 +121,9 @@ export function validateLivingSnapshot(s, world) {
         (Number.isFinite(a.cast.bite) &&
           Number.isFinite(a.cast.expires) &&
           flag(a.cast.hooked) &&
-          a.pockets.some((p) => p.id === a.cast.toolId && p.definitionId === 'rod')),
+          a.pockets.some(
+            (p) => p.id === a.cast.toolId && (s.items[p.definitionId]?.heldForm || p.definitionId) === 'rod',
+          )),
       'fishing line',
     );
     check(!a.swing || Number.isFinite(a.swing.expires), 'net');
@@ -135,6 +137,14 @@ export function validateLivingSnapshot(s, world) {
       unique(s.ground.map((g) => g.id)),
     'ground items',
   );
+  if (s.merchant !== undefined)
+    check(
+      record(s.merchant) &&
+        s.merchant.role === 'vendor' &&
+        s.merchant.id === 'village-merchant' &&
+        natural(s.merchant.balance),
+      'merchant',
+    );
   for (const k of ['stock', 'stockQuota'])
     check(
       entries(s[k], (id, n) => item(id) && natural(n)),
