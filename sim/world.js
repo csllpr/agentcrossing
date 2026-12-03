@@ -1,3 +1,5 @@
+import { createLiving } from './living.js';
+import { createTown } from './town.js';
 import { validateSnapshot } from './world-snapshot.js';
 import { createDayClock, DAY_MINUTES } from './day-clock.js';
 import { createNavigation, distance, heading, TALK_RANGE, WATER_RANGE } from './spatial.js';
@@ -22,13 +24,20 @@ export function createWorld(project, mapId, startId) {
   }
 
   function actorState(record) {
-    return { ...record, y: nav.heightAt(record), location: 'outdoors', mode: 'idle', progress: 0, lastOutcome: null };
+    return {
+      ...record,
+      y: nav.heightAt(record),
+      location: 'outdoors',
+      mode: 'idle',
+      progress: 0,
+      lastOutcome: null,
+    };
   }
   const residents = map.spawns.map((spawn) => {
-    const assignment = spawn.assignment ?? (spawn.targetId ? { type: 'water', targetId: spawn.targetId } : null);
+    const assignment =
+      spawn.assignment ?? (spawn.targetId ? { type: 'water', targetId: spawn.targetId } : null);
     return { ...actorState(spawn), assignment, targetId: assignment?.targetId, opportunity: null };
   });
-  const resident = residents[0] || null;
   const residentListeners = new Set();
   const player = { ...actorState(map.player), id: 'player', moving: false };
   const actors = [player, ...residents];
@@ -40,15 +49,45 @@ export function createWorld(project, mapId, startId) {
   let calendarMinute = null;
   let conversation = null;
   const world = {
-    map, placements: map.placements, residents, resident, player,
+    map,
+    placements: map.placements,
+    residents,
+    player,
+    get resident() {
+      return residents[0] ?? null;
+    },
     actor: (id) => actors.find((r) => r.id === id),
-    time: 0, day: 1, trace: [],
-    get opportunity() { return resident?.opportunity ?? null; },
-    get lastOutcome() { return resident?.lastOutcome ?? null; },
-    get conversationResident() { return conversation; },
-    talkCandidate, record, propose, step, canTalk, talk, dismiss, targetDistance,
-    actions, request, inviteAction, distanceTo, navigation, targets, refreshNavigation, approach,
-    snapshot, restore, settleResident,
+    time: 0,
+    day: 1,
+    trace: [],
+    get opportunity() {
+      return world.resident?.opportunity ?? null;
+    },
+    get lastOutcome() {
+      return world.resident?.lastOutcome ?? null;
+    },
+    get conversationResident() {
+      return conversation;
+    },
+    talkCandidate,
+    record,
+    propose,
+    step,
+    canTalk,
+    talk,
+    dismiss,
+    targetDistance,
+    actions,
+    request,
+    inviteAction,
+    distanceTo,
+    navigation,
+    targets,
+    refreshNavigation,
+    approach,
+    snapshot,
+    restore,
+    settleResident,
     onResident(fn) {
       residentListeners.add(fn);
       return () => residentListeners.delete(fn);
@@ -61,48 +100,75 @@ export function createWorld(project, mapId, startId) {
       if (active) return;
       active = true;
       for (const r of residents) {
-        if (!restored || r.mode === 'idle' || r.mode === 'talking') trigger(r, restored ? 'restore' : 'spawn');
+        const state = activity.get(r.id);
+        if (state.resumeDecision || !restored || r.mode === 'idle' || r.mode === 'talking')
+          trigger(r, state.resumeDecision || (restored ? 'restore' : 'spawn'));
+        delete state.resumeDecision;
       }
     },
   };
   world.clock = createDayClock(() => world.time);
+  world.living = createLiving(world, project);
+  world.town = createTown(world, project);
+  refreshNavigation();
 
   function settleResident(spawn) {
     if (!spawn?.id || world.actor(spawn.id)) throw new Error('Resident needs a new ID');
-    if (!project.characters?.some((c) => c.id === spawn.characterId)) throw new Error('Unknown resident character');
-    if (![spawn.x,spawn.z,spawn.rotation].every(Number.isFinite)) throw new Error('Invalid resident arrival');
-    const r = { ...actorState(spawn), location: spawn.location ?? 'outdoors', settled: true, opportunity: null };
+    if (!project.characters?.some((c) => c.id === spawn.characterId))
+      throw new Error('Unknown resident character');
+    if (![spawn.x, spawn.z, spawn.rotation].every(Number.isFinite))
+      throw new Error('Invalid resident arrival');
+    const r = {
+      ...actorState(spawn),
+      location: spawn.location ?? 'outdoors',
+      settled: true,
+      opportunity: null,
+    };
     r.y = navigation(r).heightAt(r);
     residents.push(r);
     actors.push(r);
-    activity.set(r.id,{ path: [], retry: false });
+    activity.set(r.id, { path: [], retry: false });
     world.living?.addActor(r);
     for (const fn of residentListeners) fn(r);
     if (active) trigger(r, 'spawn');
     return r;
   }
-  function providers() { return [world.living, world.town].filter(Boolean); }
-  function navigation(actor) { return world.town?.navigation(actor) ?? nav; }
+  function providers() {
+    return [world.living, world.town].filter(Boolean);
+  }
+  function navigation(actor) {
+    return world.town?.navigation(actor) ?? nav;
+  }
   function refreshNavigation() {
-    nav = createNavigation(map, project.assets, world.town?.obstacles('outdoors') ?? []);
+    const obstacles = providers().flatMap((p) => p.obstacles?.('outdoors') ?? []);
+    nav = createNavigation(map, project.assets, obstacles);
   }
   function targets(actor) {
-    return [...(actor.location === 'outdoors' ? world.placements : []),
-      ...providers().flatMap((p) => p.targets?.(actor) ?? [])];
+    return [
+      ...(actor.location === 'outdoors' ? world.placements : []),
+      ...providers().flatMap((p) => p.targets?.(actor) ?? []),
+    ];
   }
   function targetBox(actor, targetId) {
     const known = navigation(actor).getBox?.(targetId);
     if (known) return known;
     const item = targets(actor).find((t) => t.id === targetId);
     if (!item) return null;
-    const radians = (item.rotation ?? 0) * Math.PI / 180;
-    return { ...item, hx: (item.width ?? 0) / 2, hz: (item.depth ?? 0) / 2, sin: Math.sin(radians), cos: Math.cos(radians) };
+    if (item.placementId) return navigation(actor).getBox(item.placementId);
+    const radians = ((item.rotation ?? 0) * Math.PI) / 180;
+    return {
+      ...item,
+      hx: (item.width ?? 0) / 2,
+      hz: (item.depth ?? 0) / 2,
+      sin: Math.sin(radians),
+      cos: Math.cos(radians),
+    };
   }
   function distanceTo(actor, targetId) {
     const box = targetBox(actor, targetId);
     return box ? navigation(actor).targetDistance(actor, box) : Infinity;
   }
-  function targetDistance(id = resident?.id) {
+  function targetDistance(id = world.resident?.id) {
     const r = world.actor(id);
     return r ? distanceTo(r, r.targetId) : Infinity;
   }
@@ -121,20 +187,38 @@ export function createWorld(project, mapId, startId) {
     r.lastOutcome = { status, reason, action };
     record('outcome', { actorId: r.id, ...(r !== player && { residentId: r.id }), ...r.lastOutcome });
   }
+  function withinSpeakingRange(actor) {
+    if (actor.location !== player.location) return false;
+    // The shore can separate swimmers from their conversation partners without
+    // blocking speech. The saved entry point must be on the same bank.
+    const swimmer = [actor, player].find((a) => world.living.account(a)?.swimming);
+    if (swimmer) {
+      const other = swimmer === player ? actor : player;
+      const shore = world.living.account(swimmer).shore;
+      return shore && distance(actor, player) <= 2.8 && navigation(other).terrainConnected(other, shore);
+    }
+    return (
+      Math.hypot(distance(actor, player), actor.y - player.y) <= TALK_RANGE &&
+      navigation(actor).terrainConnected(actor, player)
+    );
+  }
   function talkCandidate(id) {
     if (conversation) return null;
-    let closest = null, limit = TALK_RANGE;
+    let closest = null,
+      limit = Infinity;
     for (const r of residents) {
       if ((id !== undefined && r.id !== id) || r.location !== player.location) continue;
       const range = Math.hypot(distance(r, player), r.y - player.y);
-      if (range <= limit && navigation(r).terrainConnected(r, player)) {
+      if (range <= limit && withinSpeakingRange(r)) {
         closest = r;
         limit = range;
       }
     }
     return closest;
   }
-  function canTalk(id) { return talkCandidate(id) !== null; }
+  function canTalk(id) {
+    return talkCandidate(id) !== null;
+  }
   function stop(r, reason) {
     if (['walking', 'watering'].includes(r.mode)) outcome(r, 'interrupted', reason, r.mode);
     activity.get(r.id).path = [];
@@ -175,8 +259,7 @@ export function createWorld(project, mapId, startId) {
     return success('Walking to ' + targetId);
   }
   function equipped(actor) {
-    if (world.living) return world.living.equipped(actor);
-    return actor.toolAssetId ? { id: actor.id + '-tool', definitionId: actor.toolAssetId } : null;
+    return world.living.equipped(actor);
   }
   function water(actor, action) {
     const bed = world.placements.find((p) => p.id === action.targetId && p.assetId === 'flower-bed');
@@ -200,9 +283,21 @@ export function createWorld(project, mapId, startId) {
   function actions(id) {
     const actor = world.actor(id);
     if (!actor) return [];
-    if (actor.mode === 'watering' || actor.mode === 'walking' && actor === player)
+    if (actor.mode === 'watering' || actor.mode === 'walking')
       return [{ type: 'cancel', label: 'Stop ' + actor.mode }];
+    if (world.town.blocked(actor)) return world.town.actions(actor);
+    if (conversation && (actor === player || actor === conversation)) {
+      const other = actor === player ? conversation : player;
+      return world.living.actions(actor).filter((a) => a.targetId === 'life:person-' + other.id);
+    }
     const result = [];
+    const candidate = actor === player ? talkCandidate() : talkCandidate(actor.id);
+    if (candidate)
+      result.push({
+        type: 'talk',
+        targetId: actor === player ? candidate.id : player.id,
+        label: 'Start a conversation',
+      });
     if (actor.location === 'outdoors' && equipped(actor)?.definitionId === 'watering-can') {
       for (const p of world.placements) {
         if (p.assetId === 'flower-bed' && !p.wet && distanceTo(actor, p.id) <= WATER_RANGE)
@@ -215,23 +310,35 @@ export function createWorld(project, mapId, startId) {
     const type = action?.type;
     if (!type) return reject('Choose an action');
     if (type === 'cancel') {
-      if (!['walking','watering'].includes(actor.mode)) return reject('No active task');
+      if (!['walking', 'watering'].includes(actor.mode)) return reject('No active task');
       stop(actor, 'Stopped the activity');
       return success('Activity stopped');
     }
-    if (actor.mode === 'watering' || actor.mode === 'walking') return reject('Finish or stop the current activity');
+    if (actor.mode === 'watering' || actor.mode === 'walking')
+      return reject('Finish or stop the current activity');
     if (type === 'listen') return actor.mode === 'talking' ? success('Listening') : reject('No conversation');
-    if (type === 'talk') return talk(actor === player ? action.targetId : actor.id) ? success('Conversation started') : reject('Come closer to talk');
+    if (type === 'talk')
+      return talk(actor === player ? action.targetId : actor.id)
+        ? success('Conversation started')
+        : reject('Come closer to talk');
     if (type === 'wait') {
       if (actor.mode === 'talking') return reject('In conversation');
       actor.mode = 'waiting';
       return success('Waiting');
     }
-    // Social transactions (including delivery and gifts) may use the open conversation.
-    if (actor.mode === 'talking' && !providers().some((p) => p.actions(actor).some((a) => a.type === type)))
-      return reject('In conversation');
-    if (type === 'walk') return approach(actor, action.targetId);
-    if (type === 'water' && world.placements.some((p) => p.id === action.targetId && p.assetId === 'flower-bed'))
+    if (world.town.blocked(actor) && !['stand', 'get-up'].includes(type)) return reject('Stand up first');
+    if (conversation && (actor === player || actor === conversation)) {
+      const other = actor === player ? conversation : player;
+      if (action.targetId !== 'life:person-' + other.id) return reject('Finish the conversation first');
+    }
+    if (type === 'walk') {
+      if (world.living.account(actor).swimming) return reject('Surface at the bank before walking');
+      return approach(actor, action.targetId);
+    }
+    if (
+      type === 'water' &&
+      world.placements.some((p) => p.id === action.targetId && p.assetId === 'flower-bed')
+    )
       return water(actor, action);
     for (const provider of providers()) {
       const result = provider.request(actor, action);
@@ -244,24 +351,41 @@ export function createWorld(project, mapId, startId) {
     if (!actor) return reject('Unknown actor');
     const result = execute(actor, action);
     const pending = ['walk', 'water'].includes(action?.type) && ['walking', 'watering'].includes(actor.mode);
-    outcome(actor, result.ok ? pending ? 'accepted' : 'completed' : 'rejected', result.reason, action?.type);
+    outcome(
+      actor,
+      result.ok ? (pending ? 'accepted' : 'completed') : 'rejected',
+      result.reason,
+      action?.type,
+    );
     return result;
   }
   function inviteAction(id, action) {
     const actor = residents.find((r) => r.id === id);
-    if (!actor || actor.location !== player.location || distance(actor,player) > TALK_RANGE ||
-      !navigation(actor).terrainConnected(actor,player)) return reject('Come closer to the resident');
-    if (!action || !actions(id).some((a) => a.type === action.type && a.targetId === action.targetId))
+    if (!actor || !withinSpeakingRange(actor)) return reject('Come closer to the resident');
+    const localWalk = action?.type === 'walk' && targets(actor).some((t) => t.id === action.targetId);
+    if (
+      !localWalk &&
+      (!action || !actions(id).some((a) => a.type === action.type && a.targetId === action.targetId))
+    )
       return reject('That activity is unavailable here');
     actor.invitation = structuredClone(action);
     trigger(actor, 'invitation');
-    return actor.opportunity || !actor.lastOutcome ? success('Invited the resident') :
-      { ok: actor.lastOutcome.status !== 'rejected', reason: actor.lastOutcome.reason };
+    return actor.opportunity || !actor.lastOutcome
+      ? success('Invited the resident')
+      : { ok: actor.lastOutcome.status !== 'rejected', reason: actor.lastOutcome.reason };
   }
   function propose(opportunityToken, action, residentId) {
-    const r = residentId === undefined ? residents.find((a) => a.opportunity?.token === opportunityToken) : world.actor(residentId);
+    const r =
+      residentId === undefined
+        ? residents.find((a) => a.opportunity?.token === opportunityToken)
+        : world.actor(residentId);
     if (!r?.opportunity || r.opportunity.token !== opportunityToken) {
-      record('stale', { residentId: residentId ?? r?.id, token: opportunityToken, action, reason: 'Opportunity has changed' });
+      record('stale', {
+        residentId: residentId ?? r?.id,
+        token: opportunityToken,
+        action,
+        reason: 'Opportunity has changed',
+      });
       return false;
     }
     r.opportunity = null;
@@ -273,7 +397,8 @@ export function createWorld(project, mapId, startId) {
   }
   function movePlayer(dt, input) {
     player.moving = false;
-    if (conversation || world.town?.blocked(player)) return;
+    if (conversation || world.town.blocked(player)) return;
+    if (world.living.swimMove(player, dt, input)) return;
     const len = Math.hypot(input.x, input.z);
     if (!Number.isFinite(len) || len === 0) return;
     if (player.mode === 'watering' || player.mode === 'walking') stop(player, 'Moved away');
@@ -292,13 +417,14 @@ export function createWorld(project, mapId, startId) {
     if (r.mode === 'walking') {
       const { path } = activity.get(r.id);
       const point = path[0];
+      if (r === player) r.moving = true;
       const remaining = distance(r, point);
       const speed = (r === player ? PLAYER_SPEED : WALK_SPEED) * (world.town?.speed(r) ?? 1);
-      const ratio = remaining > 0 ? Math.min(1, speed * dt / remaining) : 1;
+      const ratio = remaining > 0 ? Math.min(1, (speed * dt) / remaining) : 1;
       const next = { x: r.x + (point.x - r.x) * ratio, z: r.z + (point.z - r.z) * ratio };
       const local = navigation(r);
       // A new fence or demolition can invalidate a path between two ticks.
-      if (!local.clear(r,next)) {
+      if (!local.clear(r, next)) {
         if (!approach(r, r.actionTarget).ok) {
           stop(r, 'The route is blocked');
           if (r !== player) trigger(r, 'blocked');
@@ -306,7 +432,7 @@ export function createWorld(project, mapId, startId) {
         return;
       }
       r.rotation = heading(r, point);
-      Object.assign(r,next,{y:local.heightAt(next)});
+      Object.assign(r, next, { y: local.heightAt(next) });
       if (ratio === 1) path.shift();
       if (!path.length) {
         r.mode = 'idle';
@@ -318,7 +444,7 @@ export function createWorld(project, mapId, startId) {
       r.progress = Math.min(1, r.progress + dt / WATER_SECONDS);
       if (r.progress >= 1) {
         const bed = world.placements.find((p) => p.id === r.actionTarget);
-        if (!bed || bed.wet || distanceTo(r,bed.id) > WATER_RANGE || equipped(r)?.id !== r.activeTool) {
+        if (!bed || bed.wet || distanceTo(r, bed.id) > WATER_RANGE || equipped(r)?.id !== r.activeTool) {
           stop(r, 'Watering conditions changed');
         } else {
           bed.wet = true;
@@ -338,10 +464,29 @@ export function createWorld(project, mapId, startId) {
     for (let remaining = seconds; remaining > 1e-9; remaining -= 1 / 30) {
       const dt = Math.min(remaining, 1 / 30);
       world.time += dt;
-      calendarMinute += dt * world.clock.scale / 60;
-      world.day += Math.floor(calendarMinute / DAY_MINUTES);
+      calendarMinute += (dt * world.clock.scale) / 60;
+      const days = Math.floor(calendarMinute / DAY_MINUTES);
+      world.day += days;
+      if (days) {
+        for (const bed of world.placements) if (bed.assetId === 'flower-bed') bed.wet = false;
+        for (const r of residents)
+          if (r.mode === 'waiting' && r.assignment?.type === 'water') trigger(r, 'morning');
+      }
       calendarMinute %= DAY_MINUTES;
-      for (const r of residents) if (activity.get(r.id).retry) trigger(r, 'rejection');
+      for (const r of residents) {
+        if (activity.get(r.id).retry) trigger(r, 'rejection');
+        if (
+          active &&
+          !conversation &&
+          r.mode === 'waiting' &&
+          r.lastGreetingDay !== world.day &&
+          (!r.assignment || world.placements.some((p) => p.id === r.targetId && p.wet)) &&
+          withinSpeakingRange(r)
+        ) {
+          r.lastGreetingDay = world.day;
+          trigger(r, 'neighbour-nearby');
+        }
+      }
       movePlayer(dt, input);
       for (const actor of actors) advance(actor, dt);
       for (const provider of providers()) provider.step?.(dt);
@@ -349,14 +494,25 @@ export function createWorld(project, mapId, startId) {
   }
 
   function snapshot() {
-    const saveActor = ({ opportunity, ...state }) => structuredClone(state);
+    const saveActor = ({ opportunity, ...state }) => {
+      const pendingDecision = opportunity?.reason || (activity.get(state.id).retry ? 'rejection' : null);
+      return structuredClone(pendingDecision ? { ...state, pendingDecision } : state);
+    };
     return {
-      version: 2, mapId, time: world.time, day: world.day, calendarMinute: calendarMinute ?? world.clock.minutes,
-      clock: { minutes: world.clock.minutes, scale: world.clock.scale }, sequence: token,
-      player: saveActor(player), residents: residents.map(saveActor),
-      conversationId: conversation?.id ?? null, placements: structuredClone(world.placements),
+      version: 2,
+      mapId,
+      time: world.time,
+      day: world.day,
+      calendarMinute: calendarMinute ?? world.clock.minutes,
+      clock: { minutes: world.clock.minutes, scale: world.clock.scale },
+      sequence: token,
+      player: saveActor(player),
+      residents: residents.map(saveActor),
+      conversationId: conversation?.id ?? null,
+      placements: structuredClone(world.placements),
       terrain: structuredClone(map.terrain ?? null),
-      living: world.living?.snapshot(), town: world.town?.snapshot(),
+      living: world.living?.snapshot(),
+      town: world.town?.snapshot(),
     };
   }
   function restore(data) {
@@ -370,16 +526,26 @@ export function createWorld(project, mapId, startId) {
     for (const spawn of data.residents.filter((s) => s.settled)) settleResident(spawn);
     world.placements.splice(0, world.placements.length, ...structuredClone(data.placements));
     if (data.terrain) map.terrain = structuredClone(data.terrain);
-    Object.assign(player,structuredClone(data.player),{ moving:false });
-    for (const r of residents) Object.assign(r,structuredClone(data.residents.find((s) => s.id === r.id)),{ opportunity: null });
+    Object.assign(player, structuredClone(data.player), { moving: false });
+    for (const r of residents) {
+      const { pendingDecision, ...state } = data.residents.find((s) => s.id === r.id);
+      Object.assign(r, structuredClone(state), { opportunity: null });
+      activity.get(r.id).resumeDecision = pendingDecision;
+    }
     conversation = residents.find((r) => r.id === data.conversationId) ?? null;
     token = data.sequence ?? 0;
-    if (data.living) world.living?.restore(data.living);
-    if (data.town) world.town?.restore(data.town);
+    if (data.living) world.living.restore(data.living);
+    else if (data.version >= 2) throw new Error('Missing saved pockets');
+    if (data.town) world.town.restore(data.town);
+    else if (data.version >= 2) throw new Error('Missing saved town');
     refreshNavigation();
     for (const actor of actors) {
-      if (actor.mode === 'walking' && !approach(actor, actor.actionTarget).ok) stop(actor,'Saved destination is blocked');
-      if (actor.mode === 'watering' && equipped(actor)?.id !== actor.activeTool) throw new Error('Saved watering tool missing');
+      if (actor.mode === 'walking' && !approach(actor, actor.actionTarget).ok)
+        stop(actor, 'Saved destination is blocked');
+      if (data.version === 1 && !data.living && actor.mode === 'watering')
+        actor.activeTool = equipped(actor)?.id;
+      if (actor.mode === 'watering' && equipped(actor)?.id !== actor.activeTool)
+        throw new Error('Saved watering tool missing');
     }
     restored = true;
     return world;

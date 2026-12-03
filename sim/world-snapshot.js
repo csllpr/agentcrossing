@@ -1,31 +1,85 @@
+import { validateTerrain } from '../content/terrain.js';
 import { DAY_MINUTES } from './day-clock.js';
 
-export function validateSnapshot(data, world) {
-  if (![1,2].includes(data?.version)) throw new Error('Unsupported gameplay snapshot version');
-  const bad = () => { throw new Error('Damaged gameplay snapshot'); };
-  if (data.mapId !== world.map.id || !Number.isFinite(data.time) || data.time < 0 ||
-    !Number.isFinite(data.clock?.minutes) || data.clock.minutes < 0 || data.clock.minutes >= DAY_MINUTES ||
-    !Number.isFinite(data.clock.scale) || data.clock.scale < 0 ||
-    (data.day != null && (!Number.isSafeInteger(data.day) || data.day < 1)) ||
-    (data.calendarMinute != null && (!Number.isFinite(data.calendarMinute) || data.calendarMinute < 0 || data.calendarMinute >= DAY_MINUTES)) ||
-    (data.sequence != null && (!Number.isSafeInteger(data.sequence) || data.sequence < 0))) bad();
-  if (!Array.isArray(data.residents) || data.residents.filter((r) => !r?.settled).length !== world.residents.length ||
-    !world.residents.every((r) => data.residents.some((s) => s?.id === r.id)) || data.player?.id !== 'player') bad();
-  if (!Array.isArray(data.placements) || new Set(data.placements.map((p) => p?.id)).size !== data.placements.length ||
-    !data.placements.every((p) => p && typeof p.assetId === 'string' && [p.x,p.z,p.rotation].every(Number.isFinite) &&
-      (p.assetId !== 'flower-bed' || typeof p.wet === 'boolean'))) bad();
-  const claims = new Set();
-  for (const actor of [data.player,...data.residents]) {
-    if (![actor.x,actor.z,actor.y,actor.rotation,actor.progress].every(Number.isFinite) ||
-      actor.progress < 0 || actor.progress > 1 || typeof actor.location !== 'string' || typeof actor.mode !== 'string') bad();
-    if (actor.mode === 'walking' && typeof actor.actionTarget !== 'string') bad();
-    if (actor.mode === 'watering') {
-      const bed = data.placements.find((p) => p.id === actor.actionTarget);
-      if (bed?.assetId !== 'flower-bed' || bed.wet || !actor.activeTool || claims.has(bed.id)) bad();
-      claims.add(bed.id);
-    }
-    if ((actor.mode === 'talking') !== (actor.id === data.conversationId)) bad();
-  }
-  if (data.conversationId != null && !data.residents.some((r) => r.id === data.conversationId)) bad();
+const modes = new Set(['idle', 'waiting', 'watering', 'walking', 'talking']);
+const minute = (value) => Number.isFinite(value) && value >= 0 && value < DAY_MINUTES;
+const positiveCount = (value) => Number.isSafeInteger(value) && value >= 0;
+const pose = (record) => record && [record.x, record.z, record.rotation].every(Number.isFinite);
+function damaged(field) {
+  throw new Error('Damaged gameplay snapshot (' + field + ')');
 }
 
+export function validateSnapshot(data, world) {
+  if (![1, 2].includes(data?.version)) throw new Error('Unsupported gameplay snapshot version');
+  if (
+    data.mapId !== world.map.id ||
+    !Number.isFinite(data.time) ||
+    data.time < 0 ||
+    !minute(data.clock?.minutes) ||
+    !Number.isFinite(data.clock.scale) ||
+    data.clock.scale < 0 ||
+    (data.day != null && (!positiveCount(data.day) || data.day < 1)) ||
+    (data.calendarMinute != null && !minute(data.calendarMinute)) ||
+    (data.sequence != null && !positiveCount(data.sequence))
+  )
+    damaged('clock');
+
+  if (!Array.isArray(data.residents) || data.player?.id !== 'player') damaged('actors');
+  const actorIds = new Set(['player']);
+  for (const resident of data.residents) {
+    if (typeof resident?.id !== 'string' || actorIds.has(resident.id)) damaged('resident ID');
+    actorIds.add(resident.id);
+    const spawn = world.residents.find((r) => r.id === resident.id);
+    if (spawn ? resident.settled || resident.characterId !== spawn.characterId : !resident.settled)
+      damaged('resident identity');
+  }
+  if (!world.residents.every((r) => actorIds.has(r.id))) damaged('missing resident');
+  if (!Array.isArray(data.placements) || data.placements.length !== world.placements.length)
+    damaged('placements');
+  const placementIds = new Set();
+  for (const p of data.placements) {
+    if (
+      !pose(p) ||
+      placementIds.has(p.id) ||
+      !world.placements.some((q) => p.id === q.id && p.assetId === q.assetId)
+    )
+      damaged('placement');
+    if (p.assetId === 'flower-bed' && typeof p.wet !== 'boolean') damaged('soil');
+    placementIds.add(p.id);
+  }
+  if (data.terrain != null)
+    validateTerrain(
+      {
+        id: world.map.id,
+        width: world.map.width,
+        depth: world.map.depth,
+        terrain: data.terrain,
+      },
+      () => damaged('terrain'),
+      placementIds,
+    );
+  const claims = new Set();
+  for (const actor of [data.player, ...data.residents]) {
+    if (
+      !pose(actor) ||
+      ![actor.y, actor.progress].every(Number.isFinite) ||
+      actor.progress < 0 ||
+      actor.progress > 1 ||
+      typeof actor.location !== 'string' ||
+      !modes.has(actor.mode)
+    )
+      damaged('actor pose or activity');
+    const knownLocation = actor.location === 'outdoors' || world.town.targets(actor).length > 0;
+    if (!knownLocation) damaged('actor location');
+    if (actor.mode === 'walking' && typeof actor.actionTarget !== 'string') damaged('walking target');
+    if (actor.mode === 'watering') {
+      const bed = data.placements.find((p) => p.id === actor.actionTarget);
+      if (bed?.assetId !== 'flower-bed' || bed.wet || !actor.activeTool || claims.has(bed.id))
+        damaged('watering claim');
+      claims.add(bed.id);
+    }
+    if ((actor.mode === 'talking') !== (actor.id === data.conversationId)) damaged('conversation');
+  }
+  if (data.conversationId != null && !data.residents.some((r) => r.id === data.conversationId))
+    damaged('speaker');
+}

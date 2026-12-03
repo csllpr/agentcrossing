@@ -13,7 +13,9 @@ export function observe(
   return {
     trigger: opportunity.reason,
     self: { id: r.id, mode: r.mode, tool: r.toolAssetId },
-    intention: r.assignment ? { ...r.assignment, activity: r.assignment.type === 'water' ? 'water-flowers' : r.assignment.type } : null,
+    intention: r.assignment
+      ? { ...r.assignment, activity: r.assignment.type === 'water' ? 'water-flowers' : r.assignment.type }
+      : null,
     invitation: r.invitation ? structuredClone(r.invitation) : null,
     actions: world.actions(r.id),
     target: bed ? { id: bed.id, wet: bed.wet, inReach: edge <= WATER_RANGE } : null,
@@ -24,11 +26,18 @@ export function observe(
 
 export function gardeningDecision(view) {
   if (view.invitation) return view.invitation;
+  if (view.trigger === 'neighbour-nearby') {
+    const favour = view.actions.find((a) => a.type === 'request' && a.targetId === 'life:person-player');
+    if (favour) return favour;
+  }
   if (view.self.mode === 'talking') return { type: 'listen' };
   if (view.previousOutcome?.status === 'rejected' || !view.intention) return { type: 'wait' };
-  const choice = view.actions.find((a) => a.type === view.intention.type && a.targetId === view.intention.targetId);
+  const choice = view.actions.find(
+    (a) => a.type === view.intention.type && a.targetId === view.intention.targetId,
+  );
   if (choice) return choice;
-  if (view.target && !view.target.wet && !view.target.inReach) return { type: 'walk', targetId: view.target.id };
+  if (view.target && !view.target.wet && !view.target.inReach)
+    return { type: 'walk', targetId: view.target.id };
   return { type: 'wait' };
 }
 
@@ -45,7 +54,7 @@ export function controllerFor(id) {
 
 export function attachResidents(world, resolveController) {
   const controllers = new Map(world.residents.map((r) => [r.id, resolveController(r)]));
-  const offResident = world.onResident((r) => controllers.set(r.id,resolveController(r)));
+  const offResident = world.onResident((r) => controllers.set(r.id, resolveController(r)));
   let running = true;
   const off = world.onOpportunity((opportunity, r) => {
     const controller = controllers.get(r.id);
