@@ -12,7 +12,7 @@ export function observe(
   const playerDistance = r.location === world.player.location ? distance(r, world.player) : Infinity;
   return {
     trigger: opportunity.reason,
-    self: { id: r.id, mode: r.mode, tool: r.toolAssetId },
+    self: { id: r.id, mode: r.mode, tool: world.living.equipped(r)?.definitionId ?? null },
     intention: r.assignment
       ? { ...r.assignment, activity: r.assignment.type === 'water' ? 'water-flowers' : r.assignment.type }
       : null,

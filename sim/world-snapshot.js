@@ -1,3 +1,4 @@
+import { validLines } from '../content/dialogue.js';
 import { validateTerrain } from '../content/terrain.js';
 import { DAY_MINUTES } from './day-clock.js';
 
@@ -79,6 +80,17 @@ export function validateSnapshot(data, world) {
       claims.add(bed.id);
     }
     if ((actor.mode === 'talking') !== (actor.id === data.conversationId)) damaged('conversation');
+  }
+  if (data.exchange != null) {
+    const { initiatorId, index, lines } = data.exchange;
+    if (
+      !data.conversationId ||
+      ![data.conversationId, 'player'].includes(initiatorId) ||
+      !validLines(lines) ||
+      !positiveCount(index) ||
+      index >= lines.length
+    )
+      damaged('dialogue line');
   }
   if (data.conversationId != null && !data.residents.some((r) => r.id === data.conversationId))
     damaged('speaker');

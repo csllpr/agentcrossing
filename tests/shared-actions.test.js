@@ -114,3 +114,39 @@ test('playing into a new day dries the bed and a waiting gardener takes a fresh 
   );
   assert.ok(offer);
 });
+
+test('a resident initiates an authored exchange; the saved speaker, turn and recipient resume together', () => {
+  const story = structuredClone(project);
+  const map = story.maps.find((m) => m.id === 'garden-plaza');
+  const spawn = map.spawns[0];
+  Object.assign(spawn, { x: map.player.x, z: map.player.z });
+  const character = story.characters.find((c) => c.id === spawn.characterId);
+  character.dialogue = ['Good morning.', 'There are apples by the road.', 'See you tomorrow.'];
+  const w = createWorld(story, map.id);
+  attachResidents(w, () => ({
+    decide: (o) => (o.trigger === 'spawn' ? { type: 'talk', targetId: 'player' } : { type: 'listen' }),
+  }));
+  assert.equal(w.dialogue.initiatorId, spawn.id);
+  assert.equal(w.dialogue.text, character.dialogue[0]);
+  assert.ok(w.advanceDialogue());
+  const restored = restoreWorld(story, w.snapshot());
+  attachResidents(restored, () => controllerFor('gardening'));
+  assert.equal(restored.dialogue.index, 1);
+  assert.equal(restored.dialogue.speakerId, spawn.id);
+  assert.equal(restored.dialogue.text, character.dialogue[1]);
+  assert.ok(restored.advanceDialogue());
+  assert.equal(restored.dialogue.text, character.dialogue[2]);
+  assert.ok(restored.advanceDialogue());
+  assert.equal(restored.conversationResident, null);
+});
+
+test('walking to a remembered fixture turns to face it upon arrival', () => {
+  const w = createWorld(project, 'alder-bay');
+  const target = w.living.targets(w.player).find((t) => t.kind === 'workshop');
+  assert.ok(w.request('player', { type: 'walk', targetId: target.id }).ok);
+  w.step(15);
+  const dx = target.x - w.player.x,
+    dz = target.z - w.player.z;
+  assert.equal(w.player.mode, 'idle');
+  assert.ok(Math.abs(w.player.rotation - (Math.atan2(dx, dz) * 180) / Math.PI) < 1e-6);
+});

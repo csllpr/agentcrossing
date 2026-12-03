@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -150,15 +150,26 @@ try {
     await button('Continue').waitFor();
   }
   const old = await readSlot(first);
-  const project = JSON.parse(await readFile(projectFile, 'utf8'));
-  const map = project.maps.find((m) => m.id === 'alder-bay');
-  map.player.rotation = 47;
-  await writeFile(projectFile, JSON.stringify(project));
-  await page.reload();
+  const lines = [
+    'Have you seen the square planter?',
+    'I brought my can this morning.',
+    'See you at the market.',
+  ];
+  await page.goto(origin + '/backstage');
+  await page.locator('[data-action="tab"][data-id="characters"]').click();
+  await page.locator('[data-action="character"][data-id="robin"]').first().click();
+  await page.locator('[data-field="dialogue"]').fill(lines.join('\n'));
+  const edit = page.waitForResponse(
+    (r) => r.url().endsWith('/api/project') && r.request().method() === 'PUT',
+  );
+  await page.locator('[data-action="save"]').click();
+  const edited = await edit;
+  assert.equal(edited.status(), 200, await edited.text());
+  await page.goto(origin + '/games');
   const fourth = await launch('Alder Bay');
   const next = await readSlot(fourth);
   assert.notEqual(next.templateRevision, old.templateRevision);
-  assert.equal(next.project.maps.find((m) => m.id === 'alder-bay').player.rotation, 47);
+  assert.deepEqual(next.project.characters.find((c) => c.id === 'robin').dialogue, lines);
   assert.deepEqual((await readSlot(first)).project, old.project);
   // Beat the gardener to the square planter using the same tool and target.
   await button('Notebook').click();
@@ -176,6 +187,22 @@ try {
   const playerProof = (await readSlot(fourth)).snapshot;
   assert.equal(playerProof.player.lastOutcome.action, 'water');
   assert.equal(playerProof.player.lastOutcome.status, 'completed');
+  await coldContinue(fourth);
+  const prompt = page.locator('.speak-prompt');
+  await prompt.waitFor({ timeout: 120000 });
+  await prompt.click();
+  const chat = page.locator('.conversation');
+  await chat.getByText(lines[0], { exact: true }).waitFor();
+  await chat.getByRole('button').click();
+  await chat.getByText(lines[1], { exact: true }).waitFor();
+  await save();
+  await coldContinue(fourth);
+  const resumedChat = page.locator('.conversation');
+  await resumedChat.getByText(lines[1], { exact: true }).waitFor();
+  await page.keyboard.press('e');
+  await resumedChat.getByText(lines[2], { exact: true }).waitFor();
+  await resumedChat.getByRole('button').click();
+  await resumedChat.waitFor({ state: 'hidden' });
   assert.deepEqual(errors, []);
   console.log(
     'Three independent slots, a revised fourth template, cold walking, watering and completion checkpoints, and player watering passed.',

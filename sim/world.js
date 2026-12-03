@@ -1,3 +1,4 @@
+import { dialogueLines } from '../content/dialogue.js';
 import { createLiving } from './living.js';
 import { createTown } from './town.js';
 import { validateSnapshot } from './world-snapshot.js';
@@ -48,6 +49,7 @@ export function createWorld(project, mapId, startId) {
   let restored = false;
   let calendarMinute = null;
   let conversation = null;
+  let exchange = null;
   const world = {
     map,
     placements: map.placements,
@@ -69,6 +71,17 @@ export function createWorld(project, mapId, startId) {
     get conversationResident() {
       return conversation;
     },
+    get dialogue() {
+      if (!exchange) return null;
+      return {
+        speakerId: conversation.id,
+        initiatorId: exchange.initiatorId,
+        index: exchange.index,
+        text: exchange.lines[exchange.index],
+        count: exchange.lines.length,
+      };
+    },
+    advanceDialogue,
     talkCandidate,
     record,
     propose,
@@ -227,11 +240,20 @@ export function createWorld(project, mapId, startId) {
     delete r.actionTarget;
     delete r.activeTool;
   }
-  function talk(id) {
+  function greeting(r, initiatorId) {
+    const character = project.characters?.find((c) => c.id === r.characterId);
+    const bed = world.placements.find((p) => p.id === r.targetId);
+    return { initiatorId, index: 0, lines: dialogueLines(character, r, bed) };
+  }
+  function talk(id, initiatorId = player.id) {
     const r = talkCandidate(id);
     if (!r) return false;
     conversation = r;
-    stop(r, 'Player spoke within interaction range');
+    exchange = greeting(r, initiatorId);
+    stop(
+      r,
+      initiatorId === player.id ? 'Player spoke within interaction range' : 'Stopped to greet the player',
+    );
     stop(player, 'Started a conversation');
     player.moving = false;
     r.mode = 'talking';
@@ -240,10 +262,18 @@ export function createWorld(project, mapId, startId) {
     trigger(r, 'interruption');
     return true;
   }
+  function advanceDialogue() {
+    if (!exchange) return false;
+    if (exchange.index + 1 >= exchange.lines.length) return dismiss();
+    exchange.index++;
+    record('dialogue', { residentId: conversation.id, index: exchange.index });
+    return true;
+  }
   function dismiss() {
     if (!conversation) return false;
     const r = conversation;
     conversation = null;
+    exchange = null;
     r.mode = 'idle';
     outcome(r, 'completed', 'Player dismissed the conversation', 'talk');
     trigger(r, 'dismissal');
@@ -318,7 +348,7 @@ export function createWorld(project, mapId, startId) {
       return reject('Finish or stop the current activity');
     if (type === 'listen') return actor.mode === 'talking' ? success('Listening') : reject('No conversation');
     if (type === 'talk')
-      return talk(actor === player ? action.targetId : actor.id)
+      return talk(actor === player ? action.targetId : actor.id, actor.id)
         ? success('Conversation started')
         : reject('Come closer to talk');
     if (type === 'wait') {
@@ -435,6 +465,8 @@ export function createWorld(project, mapId, startId) {
       Object.assign(r, next, { y: local.heightAt(next) });
       if (ratio === 1) path.shift();
       if (!path.length) {
+        const target = targetBox(r, r.actionTarget);
+        if (target) r.rotation = heading(r, target);
         r.mode = 'idle';
         delete r.actionTarget;
         outcome(r, 'completed', 'Reached the destination', 'walk');
@@ -509,6 +541,7 @@ export function createWorld(project, mapId, startId) {
       player: saveActor(player),
       residents: residents.map(saveActor),
       conversationId: conversation?.id ?? null,
+      exchange: structuredClone(exchange),
       placements: structuredClone(world.placements),
       terrain: structuredClone(map.terrain ?? null),
       living: world.living?.snapshot(),
@@ -533,6 +566,7 @@ export function createWorld(project, mapId, startId) {
       activity.get(r.id).resumeDecision = pendingDecision;
     }
     conversation = residents.find((r) => r.id === data.conversationId) ?? null;
+    exchange = conversation ? structuredClone(data.exchange ?? greeting(conversation, player.id)) : null;
     token = data.sequence ?? 0;
     if (data.living) world.living.restore(data.living);
     else if (data.version >= 2) throw new Error('Missing saved pockets');

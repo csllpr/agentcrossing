@@ -626,6 +626,9 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
       '<label class="bs-field"><span>Short description</span><textarea data-field="description" rows="3">' +
       esc(c.description) +
       '</textarea></label>' +
+      '<label class="bs-field"><span>Dialogue · one line per turn</span><textarea data-field="dialogue" rows="4" placeholder="Use the usual town greeting">' +
+      esc((c.dialogue || []).join('\n')) +
+      '</textarea></label>' +
       '<label class="bs-field"><span>Appearance asset</span><select data-field="appearanceAssetId">' +
       optionList(s.draft.assets, c.appearanceAssetId) +
       '</select></label>' +
@@ -1117,12 +1120,17 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
     if (!rec) return;
     const key = t.dataset.field;
     const val = t.type === 'number' ? t.valueAsNumber : t.type === 'checkbox' ? t.checked : t.value;
+    const lines = key === 'dialogue' ? val.split('\n').map(line => line.trim()).filter(Boolean) : null;
+    if (lines && (rec.dialogue ?? []).join('\n') === lines.join('\n')) return;
     if (rec[key] === val || (typeof val === 'number' && !Number.isFinite(val))) return;
     if (activeEdit !== t) {
       remember();
       activeEdit = t;
     }
-    rec[key] = val;
+    if (lines) {
+      if (lines.length) rec.dialogue = lines;
+      else delete rec.dialogue;
+    } else rec[key] = val;
     updateStatus();
     if (s.tab === 'maps')
       root.querySelector('.bs-board').innerHTML = drawMap(map(), s.draft, s.selectedId, s.view);

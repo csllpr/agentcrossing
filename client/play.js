@@ -271,7 +271,7 @@ export async function mountPlay(
     if (e.isTrusted) audio.unlock();
   });
   const speak = () => {
-    if (world.conversationResident) world.dismiss();
+    if (world.conversationResident) world.advanceDialogue();
     else world.talk();
   };
   listen(window, 'keydown', (e) => {
@@ -337,7 +337,7 @@ export async function mountPlay(
   });
   listen(bubble, 'click', speak);
   listen(chat.querySelector('button'), 'click', () => {
-    world.dismiss();
+    world.advanceDialogue();
     canvas.focus({ preventScroll: true });
   });
   const ray = new T.Raycaster();
@@ -502,7 +502,7 @@ export async function mountPlay(
               : mode === 'waiting'
                 ? 'Taking a break'
                 : 'In the plaza';
-      const signature = state.id + ':' + description;
+      const signature = state.id + ':' + description + ':' + (world.dialogue?.index ?? '');
       if (lastText !== signature) {
         lastText = signature;
         activity.querySelector('strong').textContent = character.name;
@@ -510,9 +510,7 @@ export async function mountPlay(
         value.textContent = description;
         value.dataset.wet = String(!!bed?.wet);
         chat.hidden = !talking;
-        chat.querySelector('p').textContent = bed?.wet
-          ? 'That should keep them happy for the afternoon.'
-          : "I'm just taking some water over to the flowers.";
+        chat.querySelector('p').textContent = world.dialogue?.text ?? '';
       }
       bubble.hidden = !candidate;
     }

@@ -1,3 +1,4 @@
+import { validLines } from './dialogue.js';
 import { lifeStations, validateLifeKit } from './living.js';
 import { townSites, validateTownSites } from './town-kit.js';
 import { validateTemplates } from './templates.js';
@@ -54,6 +55,7 @@ export function validateProject(project) {
   }
   for (const c of characters) {
     reference(c.id, 'appearanceAssetId', c.appearanceAssetId, knownAssets);
+    if (c.dialogue !== undefined && !validLines(c.dialogue)) report(c.id, 'Dialogue needs a list of nonempty lines.');
     if (typeof c.description !== 'string') report(c.id, 'Description must be text.');
     if (!controllerIds.includes(c.controllerId)) report(c.id, 'Unknown controller ' + c.controllerId + '.');
   }

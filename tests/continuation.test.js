@@ -105,3 +105,22 @@ test('reject unsupported, malformed and internally inconsistent gameplay snapsho
   }
   assert.deepEqual(saved(restoreWorld(project, base)), base);
 });
+
+test('a pre-inventory snapshot resumes a legacy gardener’s can and remaining watering time', () => {
+  const w = attach(createWorld(project, 'garden-plaza'));
+  for (let i = 0; i < 1500 && w.resident.mode === 'walking'; i++) w.step(1 / 30);
+  w.step(0.9);
+  const legacy = saved(w);
+  legacy.version = 1;
+  delete legacy.day;
+  delete legacy.calendarMinute;
+  delete legacy.living;
+  delete legacy.town;
+  legacy.residents[0].activeTool = w.resident.id + '-tool';
+  const migrated = attach(restoreWorld(project, legacy));
+  assert.equal(migrated.resident.progress, w.resident.progress);
+  assert.equal(migrated.resident.activeTool, migrated.living.equipped(migrated.resident).id);
+  migrated.step(1.5);
+  assert.ok(bedOf(migrated).wet);
+  assert.equal(waters(migrated).length, 1);
+});
