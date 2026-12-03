@@ -19,6 +19,7 @@ export function createFirstPerson(canvas, world, blocked) {
   let active = false;
   let yaw = 0;
   let pitch = 0;
+  let previousLocation;
   let drag = null;
   let suppressClick = false;
 
@@ -33,8 +34,15 @@ export function createFirstPerson(canvas, world, blocked) {
   function update() {
     if (!active) return;
     const { player, conversationResident: speaker } = world;
-    const eye = player.y + EYE_HEIGHT;
-    camera.position.set(player.x, eye, player.z);
+    const posture = world.town?.appearance(player).seat;
+    const seat = posture && world.town.targets(player).find((f) => f.id === posture.id);
+    const eye = player.y + (seat ? (seat.kind === 'cot' ? 0.87 : 1.26) : EYE_HEIGHT);
+    camera.position.set(seat?.x ?? player.x, eye, seat?.z ?? player.z);
+    if (previousLocation !== player.location) {
+      yaw = T.MathUtils.degToRad(player.rotation);
+      pitch = T.MathUtils.degToRad(-5);
+      previousLocation = player.location;
+    }
     if (speaker) {
       const dx = speaker.x - player.x;
       const dz = speaker.z - player.z;

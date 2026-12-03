@@ -3,8 +3,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createWorld } from '../sim/world.js';
 import { attachResidents } from '../residents/index.js';
-import { createLiving } from '../sim/living.js';
-import { createTown } from '../sim/town.js';
 import { surfaceAt } from '../content/terrain.js';
 
 const project = JSON.parse(readFileSync(new URL('../content/data/project.json', import.meta.url)));
@@ -13,9 +11,6 @@ const project = JSON.parse(readFileSync(new URL('../content/data/project.json', 
 // resident receives one decision opportunity and submits its own proposal.
 function game(mapId, snapshot) {
   const w = createWorld(project, mapId);
-  w.living ??= createLiving(w, project);
-  w.town ??= createTown(w, project);
-  w.refreshNavigation();
   if (snapshot) w.restore(structuredClone(snapshot));
   attachResidents(w, () => ({ decide: (view) => view.invitation || { type: 'wait' } }));
   return w;
@@ -48,58 +43,85 @@ function reach(w, a, id) {
   assert.notEqual(a.mode, 'walking', 'Travel to ' + id);
 }
 for (const mapId of ['garden-plaza', 'alder-bay']) {
-  test(mapId + ' • build a bridge, visit Shell Cay and restore a settled household', () => {
-    const w = game(mapId),
-      a = w.player,
-      r = w.resident;
-    const target = (id) => 'town/' + id;
-    const go = (actor, id) => reach(w, actor, target(id));
-    const use = (actor, type, id, fields) => perform(w, actor, type, target(id), fields);
-    go(a, 'council');
-    use(a, 'permit', 'council');
-    use(a, 'accept-goal', 'council');
-    use(a, 'welcome-kit', 'council');
-    go(a, 'bank/-1');
-    const opposite = w.town.targets(a).find((f) => f.id === target('bank/1'));
-    const near = w.town.targets(a).find((f) => f.id === target('bank/-1'));
-    assert.equal(w.navigation(a).clear(near, opposite), false);
-    use(a, 'propose', 'bank/-1');
-    go(r, 'bank/-1');
-    use(r, 'fund', 'bank/-1');
-    use(a, 'fund', 'bank/-1');
-    assert.equal(w.request(r.id, { type: 'build', targetId: near.id }).ok, false);
-    use(a, 'build', 'bank/-1');
-    assert.equal(w.navigation(a).clear(near, opposite), true);
-    go(a, 'ferry');
-    use(a, 'depart', 'ferry');
-    go(a, 'shells');
-    use(a, 'beachcomb', 'shells');
-    go(a, 'camp');
-    use(a, 'invite-visitor', 'camp');
-    go(a, 'return');
-    use(a, 'arrive', 'return');
-    go(a, 'council');
-    use(a, 'host', 'council');
-    use(a, 'complete-goal', 'council');
-    use(a, 'claim-reward', 'council');
-    use(a, 'participate', 'council');
-    const cottage = w.town.targets(a).find((f) => f.kind === 'door');
-    reach(w, a, cottage.id);
-    perform(w, a, 'recruit', cottage.id);
-    const rowan = w.actor('rowan-visitor');
-    assert.equal(rowan.location, 'room:' + cottage.house);
-    const saved = w.snapshot(),
-      next = game(mapId, saved);
-    assert.equal(next.town.state.works.stage, 'open');
-    for (const who of [next.player, next.resident]) {
-      assert.ok(next.navigation(who).clear(near, opposite), 'The saved bridge is traversable');
-      assert.equal(next.request(who.id, { type: 'claim-reward', targetId: 'town/council' }).ok, false);
-    }
-    assert.equal(surfaceAt(next.map, (near.x + opposite.x) / 2, (near.z + opposite.z) / 2).kind, 'bridge');
-    assert.equal(next.actor(rowan.id).location, rowan.location);
-    assert.equal(next.town.state.homes[cottage.house].owner, rowan.id);
-    assert.deepEqual(next.living.account(next.player), w.living.account(a));
-  });
+  for (const builder of ['player', 'resident'])
+    test(
+      mapId + ' • ' + builder + ' builds a bridge, visits Shell Cay and restores a settled household',
+      () => {
+        const w = game(mapId),
+          a = w[builder],
+          r = builder === 'player' ? w.resident : w.player;
+        const target = (id) => 'town/' + id;
+        const go = (actor, id) => reach(w, actor, target(id));
+        const use = (actor, type, id, fields) => perform(w, actor, type, target(id), fields);
+        go(a, 'council');
+        use(a, 'permit', 'council');
+        use(a, 'accept-goal', 'council');
+        use(a, 'welcome-kit', 'council');
+        go(a, 'bank/-1');
+        const opposite = w.town.targets(a).find((f) => f.id === target('bank/1'));
+        const near = w.town.targets(a).find((f) => f.id === target('bank/-1'));
+        assert.equal(w.navigation(a).clear(near, opposite), false);
+        use(a, 'propose', 'bank/-1');
+        go(r, 'bank/-1');
+        use(r, 'fund', 'bank/-1');
+        use(a, 'fund', 'bank/-1');
+        assert.equal(w.request(r.id, { type: 'build', targetId: near.id }).ok, false);
+        use(a, 'build', 'bank/-1');
+        assert.equal(w.navigation(a).clear(near, opposite), true);
+        go(a, 'ferry');
+        use(a, 'depart', 'ferry');
+        go(a, 'shells');
+        use(a, 'beachcomb', 'shells');
+        go(a, 'camp');
+        use(a, 'invite-visitor', 'camp');
+        go(a, 'return');
+        use(a, 'arrive', 'return');
+        go(a, 'council');
+        use(a, 'host', 'council');
+        go(a, 'rowan');
+        use(a, 'visit', 'rowan');
+        go(a, 'council');
+        use(a, 'complete-goal', 'council');
+        use(a, 'claim-reward', 'council');
+        use(a, 'participate', 'council');
+        const cottage = w.town.targets(a).find((f) => f.kind === 'door');
+        reach(w, a, cottage.id);
+        perform(w, a, 'recruit', cottage.id);
+        const rowan = w.actor('rowan-visitor');
+        assert.equal(rowan.location, 'room:' + cottage.house);
+        const vacant = w.town.targets(a).find((f) => f.kind === 'door' && f.house !== cottage.house);
+        reach(w, a, vacant.id);
+        perform(w, a, 'relocate', vacant.id);
+        perform(w, a, 'enter', vacant.id);
+        assert.equal(a.location, rowan.location, 'Household, owner and contents move with the paired door');
+        const exit = w.town.targets(a).find((f) => f.kind === 'exit');
+        reach(w, a, exit.id);
+        perform(w, a, 'exit', exit.id);
+        assert.ok(Math.hypot(a.x - vacant.x, a.z - vacant.z) < 1);
+        const saved = w.snapshot(),
+          next = game(mapId, saved);
+        assert.equal(next.town.state.works.stage, 'open');
+        for (const who of [next.player, next.resident]) {
+          if (who.location !== 'outdoors') {
+            const door = next.town.targets(who).find((f) => f.kind === 'exit');
+            reach(next, who, door.id);
+            perform(next, who, 'exit', door.id);
+          }
+          assert.ok(next.navigation(who).clear(near, opposite), 'The saved bridge is traversable');
+          reach(next, who, near.id);
+          reach(next, who, opposite.id);
+          assert.ok(Math.hypot(who.x - opposite.x, who.z - opposite.z) < 1.2);
+          assert.equal(next.request(who.id, { type: 'claim-reward', targetId: 'town/council' }).ok, false);
+        }
+        assert.equal(
+          surfaceAt(next.map, (near.x + opposite.x) / 2, (near.z + opposite.z) / 2).kind,
+          'bridge',
+        );
+        assert.equal(next.actor(rowan.id).location, rowan.location);
+        assert.equal(next.town.state.homes[cottage.house].owner, rowan.id);
+        assert.deepEqual(next.living.account(next.actor(a.id)), w.living.account(a));
+      },
+    );
   for (const asResident of [false, true]) {
     test(
       mapId +
@@ -149,11 +171,98 @@ test('town facilities preserve authored arrival clearance and the plaza regressi
   for (const map of project.maps) {
     const world = game(map.id);
     const nav = world.navigation(world.player);
-    for (const p of [map.player,...map.spawns,...(map.testStarts || [])]) assert.ok(nav.clear(p,p),p.id);
+    for (const p of [map.player, ...map.spawns, ...(map.testStarts || [])]) assert.ok(nav.clear(p, p), p.id);
     if (map.id === 'garden-plaza') {
-      assert.ok(nav.clear({x:-10.5,z:2},{x:11,z:2}));
-      assert.ok(nav.clear({x:-10,z:2},{x:-10,z:1.25}));
-      assert.ok(nav.clear({x:3,z:2},{x:3,z:-6}));
+      assert.ok(nav.clear({ x: -10.5, z: 2 }, { x: 11, z: 2 }));
+      assert.ok(nav.clear({ x: -10, z: 2 }, { x: -10, z: 1.25 }));
+      assert.ok(nav.clear({ x: 3, z: 2 }, { x: 3, z: -6 }));
     }
   }
 });
+
+for (const id of ['garden-plaza', 'alder-bay'])
+  for (const role of ['player', 'resident']) {
+    test(
+      id + ' • ' + role + ' uses traversal tools, moves furniture and safely reverses public works',
+      () => {
+        const w = game(id),
+          a = w[role],
+          other = a === w.player ? w.resident : w.player,
+          self = 'town/self/' + a.id;
+        for (const gait of ['run', 'sneak', 'walk']) {
+          perform(w, a, 'pace', self, { gait });
+          assert.equal(w.town.speed(a), { run: 1.65, sneak: 0.45, walk: 1 }[gait]);
+        }
+        reach(w, a, 'town/council');
+        perform(w, a, 'permit', 'town/council');
+        perform(w, a, 'welcome-kit', 'town/council');
+        const shop = 'life:shop';
+        reach(w, a, shop);
+        for (const itemId of ['ladder', 'pole', 'fence-kit']) perform(w, a, 'buy', shop, { itemId });
+        const equip = (id) => {
+          const tool = w.living.account(a).pockets.find((s) => s.definitionId === id);
+          perform(w, a, 'equip', 'life:pockets', { instanceId: tool.id });
+          return tool.id;
+        };
+        for (const [kind, action, tool, side] of [
+          ['cliff', 'climb', 'ladder', 1],
+          ['bank', 'vault', 'pole', -1],
+        ]) {
+          const target = 'town/' + kind + '/' + side;
+          reach(w, a, target);
+          assert.equal(w.request(a.id, { type: action, targetId: target }).ok, false, 'Missing tool refused');
+          const instance = equip(tool),
+            before = w.living.equipped(a).durability,
+            from = { x: a.x, z: a.z };
+          perform(w, a, action, target);
+          const far = w.town.targets(a).find((f) => f.kind === kind && f.side === -side);
+          assert.ok(Math.hypot(a.x - far.x, a.z - far.z) < 0.01);
+          assert.equal(w.living.equipped(a).id, instance);
+          assert.equal(w.living.equipped(a).durability, before - 1);
+          perform(w, a, action, far.id);
+          assert.ok(Math.hypot(a.x - from.x, a.z - from.z) < 1.7);
+        }
+        const empty =
+          id === 'garden-plaza' ? { x: -2, z: 8.1, rotation: 90 } : { x: -1, z: 14, rotation: 90 };
+        Object.assign(a, empty);
+        a.y = w.navigation(a).heightAt(a);
+        for (const [verb, kind] of [
+          ['lay-path', 'road'],
+          ['shape-water', 'river'],
+          ['shape-cliff', 'height'],
+        ]) {
+          perform(w, a, verb, self);
+          const tile = w.town.targets(a).find((t) => t.kind === 'tile');
+          assert.equal(surfaceAt(w.map, tile.x, tile.z).kind, kind);
+          perform(w, a, 'remove-path', tile.id);
+          assert.equal(
+            w.map.terrain.features.some((s) => s.id === tile.featureId),
+            false,
+          );
+        }
+        perform(w, a, 'place', self, { item: 'fence-kit' });
+        const fence = w.town.targets(a).find((f) => f.kind === 'fence');
+        assert.equal(w.navigation(a).clear(fence, fence), false);
+        reach(w, a, fence.id);
+        perform(w, a, 'remove', fence.id);
+        assert.equal(w.navigation(a).clear(fence, fence), true);
+        Object.assign(a, empty);
+        perform(w, a, 'place', self, { item: 'chair' });
+        const chair = w.town.targets(a).find((f) => f.kind === 'chair' && f.owner === a.id);
+        reach(w, a, chair.id);
+        perform(w, a, 'rotate', chair.id);
+        const oldX = chair.x,
+          oldZ = chair.z;
+        perform(w, a, 'push', chair.id);
+        perform(w, a, 'pull', chair.id);
+        assert.ok(Math.hypot(chair.x - oldX, chair.z - oldZ) < 0.01);
+        perform(w, a, 'sit', chair.id);
+        Object.assign(other, { x: a.x, z: a.z, y: a.y, location: a.location });
+        assert.equal(w.request(other.id, { type: 'sit', targetId: chair.id }).ok, false);
+        perform(w, a, 'stand', self);
+        perform(w, other, 'sit', chair.id);
+        perform(w, other, 'stand', 'town/self/' + other.id);
+        perform(w, a, 'remove', chair.id);
+      },
+    );
+  }

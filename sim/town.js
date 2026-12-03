@@ -218,7 +218,17 @@ export function createTown(world, project) {
   function inReach(actor, f) {
     if (f.location !== locationOf(actor)) return false;
     if (edgeDistance(actor, box(f)) > 1.25) return false;
-    if (f.location === OUT && !nav(actor).terrainConnected(actor, f)) return false;
+    // Earthworks are operated from the edge. Their centre can be open water
+    // or an abrupt cliff, so verify the approach only to the near bank.
+    const range = distance(actor, f);
+    const edge =
+      f.kind === 'tile' && range > 0
+        ? {
+            x: f.x + ((actor.x - f.x) * 0.61) / Math.max(Math.abs(actor.x - f.x), Math.abs(actor.z - f.z)),
+            z: f.z + ((actor.z - f.z) * 0.61) / Math.max(Math.abs(actor.x - f.x), Math.abs(actor.z - f.z)),
+          }
+        : f;
+    if (f.location === OUT && !nav(actor).terrainConnected(actor, edge)) return false;
     return true;
   }
   const has = (a, id) =>
@@ -247,9 +257,11 @@ export function createTown(world, project) {
       )
     )
       return false;
-    return !fixtures(f.location).some(
+    const reserved = [...fixtures(f.location), ...world.living.targets(a)];
+    return !reserved.some(
       (other) =>
-        other.id !== exceptId && edgeDistance(other, b) < Math.min(other.width, other.depth) / 2 + 0.24,
+        other.id !== exceptId &&
+        edgeDistance(other, b) < Math.min(other.width ?? 0.3, other.depth ?? 0.3) / 2 + 0.24,
     );
   }
   function travel(a, location, point, rotation) {
@@ -607,6 +619,7 @@ export function createTown(world, project) {
         if (!other || !n.clear(other, other)) return no('The landing is blocked.');
         if (type === 'climb' && Math.abs(n.heightAt(f) - n.heightAt(other)) < 0.5)
           return no('This trail needs a terrace edge.');
+        p.traversal = { type, started: world.time, from: { x: a.x, y: a.y, z: a.z } };
         Object.assign(a, {
           x: other.x,
           z: other.z,
@@ -614,7 +627,7 @@ export function createTown(world, project) {
           moving: false,
           rotation: (Math.atan2(other.x - f.x, other.z - f.z) * 180) / Math.PI,
         });
-        p.traversal = { type, started: world.time };
+
         world.living.wear?.(a);
         return ok(type === 'climb' ? 'Reached the other ledge' : 'Reached the opposite bank');
       }
