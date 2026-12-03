@@ -46,11 +46,13 @@ export function plazaPaths(map, assets, span = map.width) {
           ],
         },
       ];
-  const footprint = assets.find((a) => a.id === 'house')?.footprint;
+  const cottageIds = new Set(['house', 'sage-cottage', 'blue-cottage']);
   const paths = [...roads];
-  if (!footprint || !roads.length) return paths;
+  if (!roads.length) return paths;
 
-  for (const house of map.placements.filter((p) => p.assetId === 'house')) {
+  for (const house of map.placements.filter((p) => cottageIds.has(p.assetId))) {
+    const footprint = assets.find((a) => a.id === house.assetId)?.footprint;
+    if (!footprint) continue;
     const angle = (house.rotation * Math.PI) / 180;
     const sin = Math.sin(angle),
       cos = Math.cos(angle);

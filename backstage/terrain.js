@@ -116,7 +116,11 @@ export function drawFeature(feature) {
       geometry = shape('#8ec4c5', '#679da3', `<rect ${rect} fill="url(#bs-waves)"/>`);
       break;
     case 'road':
-      geometry = shape('#e5cb99', '#c9b287', `<rect ${rect} fill="url(#bs-gravel)"/>`);
+      geometry = shape(
+        feature.surface === 'stone' ? '#cfc6ae' : '#e5cb99',
+        '#c9b287',
+        `<rect ${rect} fill="url(#bs-gravel)"/>`,
+      );
       break;
     case 'bridge': {
       const eastWest = width >= depth;

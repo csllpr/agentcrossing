@@ -717,3 +717,27 @@
   z-index: 1;
   pointer-events: none;
 }
+
+.bs-side .bs-row[hidden] {
+  display: none;
+}
+.bs-map-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 12px 12px;
+  border: 1px solid #c7d0bd;
+  border-radius: 6px;
+  background: #fffdf5;
+  padding: 7px 9px;
+  color: #718272;
+}
+.bs-map-search input {
+  min-width: 0;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  outline: none;
+  color: #344e40;
+  font-size: 13px;
+}

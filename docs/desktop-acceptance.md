@@ -23,4 +23,6 @@ Before island terrain, a separate 1280 × 800 gameplay capture sampled the south
 | Play the saved map | Launched through **Play this map**. The client reported the saved bed transform. Walked east with D, spoke with E and read Mira's line. Mira's position and heading held still through the conversation. **Continue** resumed walking. The activity changed to watering and then finished, with Mira at the moved bed and runtime wetness true. |
 | Return | The Maps inspector restored `bed-01` at (4.2, 3.3) m with **Starts wet** unchecked. Disk still contained its dry initial state. |
 
+The town pass opens the default Alder Bay client and pauses with **M**. It restarts at a named district, places and undoes a bench at Foundry Field, saves the placement and a new start name, reloads Backstage and launches from the saved coordinates.
+
 The driver checked that the shipped project was byte-identical after the run and removed its temporary copy.

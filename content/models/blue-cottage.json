@@ -1,0 +1,9 @@
+{
+  "model": "cottage",
+  "plaster": "#ebd5ad",
+  "wood": "#937458",
+  "trim": "#fff0d5",
+  "roof": ["#66899d", "#799cad", "#577d8e", "#6b90a2"],
+  "door": "#ac6654",
+  "glass": "#8aa9ac"
+}

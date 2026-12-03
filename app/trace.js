@@ -3,13 +3,23 @@ import { createWorld } from '../sim/world.js';
 import { attachResidents, controllerFor } from '../residents/index.js';
 
 const project = JSON.parse(readFileSync(new URL('../content/data/project.json', import.meta.url)));
-const map = project.maps[0];
-const world = createWorld(project, map.id);
+const mapId = process.argv[2] || 'garden-plaza';
+const world = createWorld(project, mapId, process.argv[3]);
 attachResidents(world, (spawn) =>
   controllerFor(project.characters.find((c) => c.id === spawn.characterId).controllerId),
 );
-for (let i = 0; i < 600 && !world.canTalk(); i++)
-  world.step(1 / 60, { x: world.resident.x - world.player.x, z: world.resident.z - world.player.z });
+// Approach the nearest resident. Crossing tests can launch beside the actor.
+const near = world.residents.reduce(
+  (best, r) =>
+    !best ||
+    Math.hypot(r.x - world.player.x, r.z - world.player.z) <
+      Math.hypot(best.x - world.player.x, best.z - world.player.z)
+      ? r
+      : best,
+  null,
+);
+for (let i = 0; near && i < 600 && !world.canTalk(); i++)
+  world.step(1 / 60, { x: near.x - world.player.x, z: near.z - world.player.z });
 world.talk();
 world.step(2);
 world.dismiss();

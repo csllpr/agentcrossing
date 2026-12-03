@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { COTTAGE_STEP } from '../content/plaza-paths.js';
 import { Clay, group, random } from './geometry.js';
+import { townHall, marketStall, parkBench, pineTree, waypost } from './town-models.js';
 
 function cottage(r) {
   const root = group(),
@@ -446,7 +447,7 @@ function villager(r) {
   return root;
 }
 
-const makers = { cottage, orchardTree, flowers, tabby, can, villager };
+const makers = { cottage, orchardTree, flowers, tabby, can, villager, townHall, marketStall, parkBench, pineTree, waypost };
 const recipes = new Map();
 export async function createModel(asset) {
   if (!asset) throw Error('Missing asset record');

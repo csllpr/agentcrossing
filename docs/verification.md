@@ -2,7 +2,11 @@
 
 Verified December 3, 2026. The shipped Garden Plaza starts with Robin, three trees, and dry placement `bed-01` at (5, −0.5) m.
 
-## Simulation and authoring
+## Full-size town
+
+Alder Bay is the default map. Its eight named test starts, five bank-to-bank crossings, four slopes and ferry pier connect to the same walking network. The full suite now includes multi-resident decision, conversation and watering tests. [Town atlas and verification](alder-bay.md).
+
+## Garden Plaza simulation and authoring
 
 `npm test` passed **22 of 22** checks. These include watering exactly once, holding position and progress through conversation, resuming with the gardening controller, waiting with the alternate controller, rejecting an out-of-range attempt and observing that rejection, and discarding a delayed decision after interruption. Terrain scenarios cover ocean boundaries, water blocked outside bridge decks, all four slope directions, cliff interactions, actor starts in water, resident detours over bridges and resident ascents. Geometry checks cover the east–west road and transformed cottage entrances. Additional checks cover a rotated obstacle, a relocated target, rename and transform persistence, usage links, malformed records, missing assets and conflicting or failed saves.
 
@@ -12,11 +16,11 @@ Verified December 3, 2026. The shipped Garden Plaza starts with Robin, three tre
 
 Additional browser checks covered drag, pan, zoom, fit, overlays, unsaved launch and return, broken references and conflicting external edits. The tree preview responded to orbit and zoom and restored its original image on reset. The waiting controller used the same conversation UI and released player control on dismissal.
 
-## Current island
+## Garden Plaza island
 
 ![Garden Plaza with East River and the terrace](evidence/island-play.png)
 
-The default island is 28 × 20 m. The recording used the local saved resident spawn. The tour follows Plaza Road to the slope, climbs North Terrace, descends to Plaza Bridge and returns over North Footbridge. The desktop replay also edits all six terrain categories before restarting and walking the changed map. [Island walkthrough](evidence/island-tour.mp4) · [Terrain editor](evidence/island-backstage.png) · [Edited-island acceptance](desktop-acceptance.md).
+Garden Plaza is the 28 × 20 m regression island. The recording used the local saved resident spawn. The tour follows Plaza Road to the slope, climbs North Terrace, descends to Plaza Bridge and returns over North Footbridge. The desktop replay also edits all six terrain categories before restarting and walking the changed map. [Island walkthrough](evidence/island-tour.mp4) · [Terrain editor](evidence/island-backstage.png) · [Edited-island acceptance](desktop-acceptance.md).
 
 ## Plaza alignment pass
 

@@ -18,11 +18,11 @@ Content definitions, spatial rules, simulation and controllers are JavaScript mo
 
 ## From project file to live plaza
 
-The version-1 document is `content/data/project.json`. Maps, characters and assets use globally unique record IDs. Placements, spawns and terrain features share an ID namespace within each map. The map is centred at the origin. X increases east, Z increases south, distance is measured in metres and a zero-degree heading faces +Z. The orthographic camera looks north from the south, pitched down. D/Right increases only X and W/Up decreases only Z. Diagonal input is normalized in the simulation. Play and Backstage draw the east–west road and entrance paths from `content/plaza-paths.js`. Each entrance starts at the same local step anchor used by the cottage model, transformed by its placement.
+The version-1 document is `content/data/project.json`. Maps, characters and assets use globally unique record IDs. Placements, resident spawns, terrain features and named test starts share an ID namespace within each map. Optional project field `defaultMapId` selects the opening map. Older projects open the first map. The map is centred at the origin. X increases east, Z increases south, distance is measured in metres and a zero-degree heading faces +Z. The orthographic camera looks north from the south, pitched down. On large maps the distant northern scene and its shadows bend below the skyline. The camera follows the local light and shadow region while the nearby interaction space keeps its authored coordinates. D/Right increases only X and W/Up decreases only Z. Diagonal input is normalized in the simulation. Play and Backstage draw the east–west road and entrance paths from `content/plaza-paths.js`. Each entrance starts at the same local step anchor used by the cottage model, transformed by its placement.
 
 | Record | Authored fields and references |
 | --- | --- |
-| Map | Name, dimensions, player start and appearance, placed assets, resident spawns and optional island terrain. Each placement owns an asset ID and a transform. A bed owns its starting wetness. A spawn owns its character, tool and local target placement IDs. |
+| Map | Name, dimensions, player start and appearance, optional named test starts, placed assets, resident spawns and optional island terrain. Each placement owns an asset ID and a transform. A bed owns its starting wetness. A spawn owns its character, tool and local target placement IDs. |
 | Character | Name, description, appearance asset ID and default controller ID. |
 | Asset | Name, model type, local JSON recipe path, provenance and collision footprint in metres. A footprint describes occupied ground. Model bounds in the inspector also include features such as roof overhangs and the tree canopy. |
 
@@ -39,7 +39,7 @@ In a version-1 map, optional `terrain` holds `baseHeight`, `seaLevel` and an arr
 | Height | A level terrace at base plus rise. The highest landform supplies the ground where relief features overlap. |
 | Slope | A linear rise across its footprint in the chosen cardinal direction. Meeting a terrace at its height gives a continuous route to the top. |
 | River | Open water at sea level cuts through land and roads. |
-| Road | An axis-aligned strip follows the elevation beneath it. Cottage paths connect to the nearest lane. |
+| Road | An axis-aligned strip of dirt or stone paving follows the elevation beneath it. Cottage paths connect to the nearest lane. |
 | Bridge | The footprint replaces water with a level deck at base height. Its longer dimension determines the direction of the planks and rails. |
 
 `content/terrain.js` owns surface queries and validation. `sim/terrain-navigation.js` subtracts bridge decks from river obstacles, checks grade and height discontinuities along travel segments and supplies candidate waypoints at ramps and crossings. `sim/spatial.js` uses these in both player collision and resident routing. Actor Y is sampled from the surface. Watering and conversation also check terrain connectivity.
@@ -64,6 +64,12 @@ In a version-1 map, optional `terrain` holds `baseHeight`, `seaLevel` and an arr
 - **Content.** Extend the versioned schema in `content/index.js`, the sample in `content/data/` and its inspector in `backstage/`. Update reverse references alongside new links. Preserve stable IDs when editing or migrating records.
 - **Watering presentation.** `client/models.js` builds the bed, selects its wet soil and poses the watering arm in `animateActor`. `client/play.js` draws droplets issuing from the animated can and updates the HUD from the world's activity. Tune soil colour in `content/models/flower-bed.json`.
 - **Model preview.** `client/preview.js` and Play both use `createModel` in `client/models.js`, the material in `client/geometry.js` and lights in `client/environment.js`. The inspector measures model bounds, marks the local origin and provides an orbit camera. Instance links identify a specific placement on a saved map.
-- **Editor.** `backstage/index.js` owns record forms, selection, draft snapshots, undo/redo and launch confirmation. `backstage/map-view.js` projects the shared X/Z transforms and footprints, handles picking, drag, pan and zoom. `backstage/symbols.js` draws its overhead symbols. The shell retains the editor session when switching between routes.
+- **Editor.** `backstage/index.js` owns record forms, selection, draft snapshots, undo/redo and launch confirmation. `backstage/map-view.js` projects the shared X/Z transforms and footprints, handles picking, drag, pan and zoom. `client/overhead-models.js` draws shared map stamps, and `backstage/symbols.js` supplies editor controls. The shell retains the editor session when switching between routes.
 
-This first scene runs the first resident spawn on the selected map. The controller has one assigned flower bed. Those two limits define the milestone's current runtime scope.
+Each authored spawn creates a runtime resident and one controller. A resident has its own path, action progress, opportunity token and previous outcome. Residents share the clock, player, spatial index and bed wetness. Conversation locks the player to one nearby speaker while the others keep working. Trace records carry `residentId`. The `world.resident` alias and default single-resident queries remain available for plaza callers.
+
+## Town playtests
+
+Each record in `map.testStarts` has a stable ID, display name, X/Z and heading. `/play?map=<mapId>&start=<startId>` constructs a fresh saved world and sets the runtime player pose. Restart preserves that URL. Save validation checks bounds, local ID uniqueness, dry land or deck clearance and obstruction by rotated props. The navigation system checks clearance again at launch. The authored default player pose stays on disk.
+
+`client/town-map.js` builds the pauseable atlas from the saved placements, terrain, current resident poses and start points. Play and Backstage use `client/overhead-models.js` for the same overhead symbols. Repeated static scene props share geometry within a Play instance. Models with mutable wetness or actor joints get separate instances.

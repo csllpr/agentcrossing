@@ -7,13 +7,15 @@ const browser = await chromium.launch({ channel: 'chrome', headless: false });
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
   page.on('pageerror', (error) => console.error(error));
-  await page.goto((process.env.PLAZA_URL || 'http://127.0.0.1:4173') + '/play');
+  const url = new URL('/play', process.env.PLAZA_URL || 'http://127.0.0.1:4173');
+  if (process.env.MAP_ID) url.searchParams.set('map', process.env.MAP_ID);
+  if (process.env.START_ID) url.searchParams.set('start', process.env.START_ID);
+  await page.goto(url.href);
   const canvas = page.locator('canvas.world-canvas');
   await canvas.waitFor();
   await page.evaluate(() => document.fonts.ready);
   const run = async () => {
-    // Leave the cottage, turn up toward the tree, pass its trunk, then return
-    // to the gardener's path. Use the same timed inputs on every repetition.
+    // Make the same four cardinal movements on every measured repetition.
     for (const [key, milliseconds] of [
       ['KeyD', 830],
       ['KeyW', 870],

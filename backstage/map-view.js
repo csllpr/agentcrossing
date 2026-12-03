@@ -1,4 +1,5 @@
-import { esc, stamp } from './symbols.js';
+import { esc } from './symbols.js';
+import { stamp } from '../client/overhead-models.js';
 import { drawFeature, surveyMarks, terrainDefs, OCEAN } from './terrain.js';
 import { WATER_RANGE } from '../sim/spatial.js';
 import { plazaPaths } from '../content/plaza-paths.js';
@@ -185,6 +186,30 @@ export function drawMap(map, project, selectedId, view) {
       .sort((a, b) => a.z - b.z)
       .map((m) => m.html)
       .join('') +
+    (map.testStarts || [])
+      .map((start, i) => {
+        const picked = start.id === selectedId;
+        return (
+          '<g data-marker="' +
+          esc(start.id) +
+          '" aria-label="' +
+          esc(start.name) +
+          '" transform="translate(' +
+          start.x +
+          ' ' +
+          start.z +
+          ')"><title>' +
+          esc(start.name) +
+          '</title><circle r="1.03" fill="' +
+          (picked ? '#345a48' : '#fff8db') +
+          '" stroke="#476e58" stroke-width=".14"/><text text-anchor="middle" y=".42" font-size="1.2" font-weight="700" fill="' +
+          (picked ? 'white' : '#345a48') +
+          '">' +
+          (i + 1) +
+          '</text></g>'
+        );
+      })
+      .join('') +
     outline +
     (picked ? surveyMarks(picked, terrain) : '')
   );
@@ -210,6 +235,7 @@ export function wireMap(svg, { view, map, project, select, move, redraw }) {
     const previewObject = [
       ...preview.placements,
       ...preview.spawns,
+      ...(preview.testStarts || []),
       ...(preview.terrain?.features || []),
     ].find((p) => p.id === id);
     const object = previewObject && {

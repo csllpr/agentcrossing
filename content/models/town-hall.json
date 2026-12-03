@@ -1,0 +1,11 @@
+{
+  "model": "townHall",
+  "brick": "#d49372",
+  "stone": "#cfbea3",
+  "trim": "#faebca",
+  "roof": "#568a83",
+  "seam": "#7ba29a",
+  "door": "#426c69",
+  "glass": "#829fa4",
+  "brass": "#d3a15e"
+}

@@ -1,0 +1,6 @@
+{
+  "model": "waypost",
+  "wood": "#9d7754",
+  "boards": ["#68938b", "#e2b978"],
+  "lettering": "#fff0cb"
+}

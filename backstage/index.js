@@ -1,4 +1,4 @@
-import { validateProject, usages } from '../content/index.js';
+import { defaultMap, validateProject, usages } from '../content/index.js';
 import { drawMap, mapViewport, wireMap } from './map-view.js';
 import { OCEAN, featureNames, featureMeasure, metres, newFeature } from './terrain.js';
 import { esc, glyph, icon } from './symbols.js';
@@ -8,7 +8,8 @@ const find = (items, id) => items.find((item) => item.id === id);
 const objectsOf = (map) => [...(map?.placements || []), ...(map?.spawns || [])];
 const featuresOf = (map) =>
   Array.isArray(map?.terrain?.features) ? map.terrain.features.filter((f) => f?.id) : [];
-const defaultSelection = (map) => (map?.terrain ? OCEAN : objectsOf(map)[0]?.id);
+const startsOf = (map) => (Array.isArray(map?.testStarts) ? map.testStarts : []);
+const defaultSelection = (map) => startsOf(map)[0]?.id || (map?.terrain ? OCEAN : objectsOf(map)[0]?.id);
 const modes = { maps: ['map', 'Maps'], characters: ['people', 'Characters'], assets: ['box', 'Assets'] };
 const defaultCamera = () => ({
   cx: 0,
@@ -123,8 +124,8 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
   s.history ??= [];
   s.future ??= [];
   s.tab ??= 'maps';
-  s.mapId ??= project.maps[0]?.id;
-  s.selectedId ??= defaultSelection(project.maps[0]);
+  s.mapId ??= defaultMap(project)?.id;
+  s.selectedId ??= defaultSelection(find(project.maps, s.mapId));
   s.characterId ??= project.characters[0]?.id;
   s.assetId ??= project.assets[0]?.id;
   if (!find(s.draft.maps, s.mapId)) s.mapId = s.draft.maps[0]?.id;
@@ -133,7 +134,9 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
   const currentMap = find(s.draft.maps, s.mapId);
   if (
     !(currentMap?.terrain && s.selectedId === OCEAN) &&
-    ![...objectsOf(currentMap), ...featuresOf(currentMap)].some((p) => p.id === s.selectedId)
+    ![...objectsOf(currentMap), ...featuresOf(currentMap), ...startsOf(currentMap)].some(
+      (p) => p.id === s.selectedId,
+    )
   )
     s.selectedId = defaultSelection(currentMap);
   s.view ??= defaultCamera();
@@ -149,7 +152,7 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
   const map = () => find(s.draft.maps, s.mapId);
   const character = () => find(s.draft.characters, s.characterId);
   const asset = (id) => find(s.draft.assets, id);
-  const items = () => [...objectsOf(map()), ...featuresOf(map())];
+  const items = () => [...objectsOf(map()), ...featuresOf(map()), ...startsOf(map())];
   const selected = () => (s.selectedId === OCEAN ? map()?.terrain : find(items(), s.selectedId));
   const label = (p) =>
     p.characterId ? find(s.draft.characters, p.characterId)?.name : asset(p.assetId)?.name;
@@ -287,6 +290,22 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
           .join(''),
         '<span class="bs-count">' + s.draft.maps.length + '</span>',
       ) +
+      (items().length > 30
+        ? '<label class="bs-map-search">' +
+          icon('search') +
+          '<input aria-label="Find on map" placeholder="Find on map" data-map-search type="search" value="' +
+          esc(s.mapFilter || '') +
+          '"></label>'
+        : '') +
+      section(
+        'Test starts',
+        '<div class="bs-feature-rows">' +
+          startsOf(map())
+            .map((p) => row('select', p.id, p.name, 'Test start', 'pin', s.selectedId === p.id))
+            .join('') +
+          '</div>',
+        button('add-start', 'Add', 'plus', 'aria-label="Add test start" class="bs-add-feature"'),
+      ) +
       terrainSidebar(map()) +
       section(
         'Objects',
@@ -411,6 +430,20 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
       number('Depth (Z) · m', 'depth', p.depth, true) +
       '</div>';
     let relief = '';
+    if (p.kind === 'road') {
+      relief = section(
+        'Road',
+        '<label class="bs-field"><span>Surface</span><select data-field="surface">' +
+          optionList(
+            [
+              { id: 'dirt', name: 'Dirt' },
+              { id: 'stone', name: 'Stone paving' },
+            ],
+            p.surface || 'dirt',
+          ) +
+          '</select></label>',
+      );
+    }
     if (p.kind === 'height' || p.kind === 'slope') {
       relief = number('Rise above base · m', 'rise', p.rise, true);
       if (p.kind === 'slope')
@@ -449,6 +482,34 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
         '</aside>'
       );
     if (p === map().terrain || p.kind) return terrainInspector(p);
+    if (startsOf(map()).includes(p)) {
+      return (
+        '<aside class="bs-inspector"><p class="bs-kicker">Player test start</p>' +
+        title(p.name, p.id, 'pin') +
+        section(
+          'Start point',
+          input('Name', 'name', p.name) +
+            '<div class="bs-fields">' +
+            input('X · m', 'x', p.x, 'number', 'step=".1"') +
+            input('Z · m', 'z', p.z, 'number', 'step=".1"') +
+            '</div>' +
+            input('Heading · degrees', 'rotation', p.rotation, 'number', 'step="5"'),
+        ) +
+        '<div class="bs-inspector-actions">' +
+        button('focus', 'Play from here', 'play') +
+        button('build-here', 'Place object here', 'plus') +
+        button('remove', 'Remove start', 'trash', 'class="bs-danger"') +
+        '</div>' +
+        (menu === 'start-catalog'
+          ? '<div class="bs-catalog">' +
+            placeableAssets()
+              .map((a) => ref('add', a.id, a.name, glyph(a.id)))
+              .join('') +
+            '</div>'
+          : '') +
+        '</aside>'
+      );
+    }
     const c = p.characterId && find(s.draft.characters, p.characterId),
       a = asset(p.assetId);
     let props =
@@ -663,6 +724,7 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
       '</div>';
     if (s.tab === 'maps' && m) {
       root.querySelector('.bs-side').scrollTop = sideScroll;
+      filterMapList();
       wireMap(root.querySelector('.bs-board'), {
         map: m,
         project: s.draft,
@@ -692,10 +754,17 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
     }
     if (modal) root.querySelector('[data-action="cancel"]').focus();
   }
+  function launchSaved(id) {
+    if (startsOf(find(s.base.maps, s.mapId)).some((p) => p.id === id)) onPlay(s.mapId, undefined, id);
+    else onPlay(s.mapId, id);
+  }
   function goPlay(id) {
     if (!map()) return;
     const savedMap = find(s.base.maps, s.mapId);
-    if (id && ![...objectsOf(savedMap), ...featuresOf(savedMap)].some((p) => p.id === id)) {
+    if (
+      id &&
+      ![...objectsOf(savedMap), ...featuresOf(savedMap), ...startsOf(savedMap)].some((p) => p.id === id)
+    ) {
       notice = 'Save this map item to view it in Play.';
       render();
       return;
@@ -704,15 +773,18 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
       modal = id || '@map';
       menu = '';
       render();
-    } else onPlay(s.mapId, id);
+    } else launchSaved(id);
   }
-  function focusObject(mapId, id) {
+  function focusObject(mapId, id, frame = false) {
     s.tab = 'maps';
+    s.mapFilter = '';
     s.mapId = mapId;
     s.selectedId = id || undefined;
     s.view = defaultCamera();
     const p = selected();
     if (p && p.characterId) s.view.overlays.spawns = true;
+    if (frame && p && map().width > 40)
+      Object.assign(s.view, { cx: p.x, cz: p.z, zoom: Math.min(5, map().width / 26) });
     render();
   }
   function nextId(prefix) {
@@ -737,6 +809,17 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
       case 'select':
         s.selectedId = id;
         if (selected()?.characterId) s.view.overlays.spawns = true;
+        if (selected()?.x != null && s.view.zoom > 1) {
+          const p = selected(),
+            v = s.view;
+          if (
+            Math.abs(p.x - v.cx) > (m.width + 4) / (2 * v.zoom) ||
+            Math.abs(p.z - v.cz) > (m.depth + 4) / (2 * v.zoom)
+          ) {
+            v.cx = p.x;
+            v.cz = p.z;
+          }
+        }
         break;
       case 'character':
         if (!find(s.draft.characters, id)) {
@@ -755,7 +838,7 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
         s.assetId = id;
         break;
       case 'usage':
-        focusObject(el.dataset.map, id);
+        focusObject(el.dataset.map, id, true);
         return;
       case 'catalog':
       case 'terrain-catalog':
@@ -783,9 +866,30 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
           s.selectedId = OCEAN;
         });
         return;
+      case 'build-here': {
+        const point = selected();
+        Object.assign(s.view, { cx: point.x, cz: point.z, zoom: Math.min(5, Math.max(1, m.width / 23)) });
+        menu = 'start-catalog';
+        break;
+      }
+      case 'add-start':
+        edit(() => {
+          const p = {
+            id: nextId('start'),
+            name: 'New test start',
+            x: Math.round(s.view.cx),
+            z: Math.round(s.view.cz),
+            rotation: 0,
+          };
+          (m.testStarts ??= []).push(p);
+          s.mapFilter = '';
+          s.selectedId = p.id;
+        });
+        return;
       case 'add-feature':
         if (!m.terrain || !Object.hasOwn(featureNames, id)) return;
         edit(() => {
+          s.mapFilter = '';
           const feature = newFeature(m, nextId(id), id, s.view);
           m.terrain.features.push(feature);
           s.selectedId = feature.id;
@@ -797,10 +901,14 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
         do {
           key = id + '-' + String(i++).padStart(2, '0');
         } while (find(items(), key));
-        const original = m.placements.findLast((p) => p.assetId === id);
+        const start = startsOf(m).find((p) => p.id === s.selectedId);
+        const original =
+          start ||
+          (m.width > 40 ? { x: s.view.cx, z: s.view.cz } : m.placements.findLast((p) => p.assetId === id));
         const x = Math.max(-m.width / 2 + 1, Math.min(m.width / 2 - 1, (original?.x || 0) + 3 + i * 0.35));
         const z = Math.max(-m.depth / 2 + 1, Math.min(m.depth / 2 - 1, (original?.z || 0) - 1));
         edit(() => {
+          s.mapFilter = '';
           m.placements.push({
             id: key,
             assetId: id,
@@ -816,7 +924,13 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
       case 'remove':
         edit(() => {
           const p = selected();
-          const list = p?.kind ? m.terrain.features : p?.characterId ? m.spawns : m.placements,
+          const list = startsOf(m).includes(p)
+              ? m.testStarts
+              : p?.kind
+                ? m.terrain.features
+                : p?.characterId
+                  ? m.spawns
+                  : m.placements,
             idx = list.findIndex((p) => p.id === s.selectedId);
           if (idx >= 0) list.splice(idx, 1);
           s.selectedId = items()[0]?.id;
@@ -873,7 +987,7 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
       case 'launch': {
         const focus = modal === '@map' ? undefined : modal;
         modal = '';
-        onPlay(s.mapId, focus);
+        launchSaved(focus);
         return;
       }
       case 'cancel':
@@ -912,7 +1026,7 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
     } else if (s.tab === 'maps' && rec.kind) {
       root.querySelector('[data-survey]').textContent = featureMeasure(rec, map().terrain);
     }
-    if ((s.tab === 'characters' || rec.kind) && key === 'name') {
+    if ((s.tab === 'characters' || rec.kind || startsOf(map()).includes(rec)) && key === 'name') {
       root.querySelector('.bs-title h2').textContent = val;
       const picked = root.querySelector(
         s.tab === 'maps' ? '.bs-feature-rows .selected strong' : '.bs-row.selected strong',
@@ -925,7 +1039,18 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
     const el = e.target.closest('[data-action]');
     if (el && root.contains(el)) act(el.dataset.action, el.dataset.id, el);
   }
+  function filterMapList() {
+    const query = root.querySelector('[data-map-search]')?.value.trim().toLowerCase() || '';
+    for (const row of root.querySelectorAll('.bs-side [data-action="select"]')) {
+      row.hidden = !!query && !(row.textContent + ' ' + row.dataset.id).toLowerCase().includes(query);
+    }
+  }
   function onInput(e) {
+    if (e.target.matches('[data-map-search]')) {
+      s.mapFilter = e.target.value;
+      filterMapList();
+      return;
+    }
     if (e.target.type === 'search') {
       s.search = e.target.value;
       const node = root.querySelector('.bs-record-rows');

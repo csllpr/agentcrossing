@@ -37,7 +37,7 @@ async function openApplication() {
   page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
   page.setDefaultTimeout(7_000);
   page.on('pageerror', (error) => console.error('Client error:', error));
-  await page.goto(url + '/backstage');
+  await page.goto(url + '/backstage?map=garden-plaza');
 }
 async function closeApplication() {
   if (browser) {
@@ -259,10 +259,12 @@ async function editPlaza() {
       assert.ok((await preview.screenshot()).equals(before), 'Reset should recover the original preview');
     }
     assert.deepEqual(
-      await page.locator('[data-action="usage"]').evaluateAll((rows) => rows.map((r) => r.dataset.id)),
+      await page
+        .locator('[data-action="usage"][data-map="garden-plaza"]')
+        .evaluateAll((rows) => rows.map((r) => r.dataset.id)),
       treeIds,
     );
-    await action('usage', id).click();
+    await page.locator('[data-action="usage"][data-map="garden-plaza"][data-id="' + id + '"]').click();
     await selected(id);
   }
   console.log('3. All tree usage links opened the correct map and selected their own instance.');
@@ -332,6 +334,72 @@ async function restartAndPlay() {
   console.log('6. Returned to bed-01, still selected, with initial wetness dry and saved transform intact.');
 }
 
+async function checkTown() {
+  const { maps, defaultMapId } = JSON.parse(await readFile(file, 'utf8'));
+  const town = maps.find((m) => m.id === defaultMapId);
+  const site = town.testStarts.find((p) => p.id === 'foundry-field');
+  const play = new URL('/play', page.url()).href;
+  await page.goto(play);
+  await page.getByRole('heading', { name: town.name, exact: true }).waitFor();
+  await page.keyboard.press('m');
+  const dialog = page.getByRole('dialog', { name: town.name });
+  await dialog.waitFor();
+  const paused = (await snapshot()).time;
+  await page.waitForTimeout(200);
+  assert.equal((await snapshot()).time, paused);
+  await dialog.locator('button[data-start="east-orchard"]').click();
+  await dialog.locator('.atlas-launch').click();
+  await page.waitForFunction(() => window.__playStats?.snapshot().startId === 'east-orchard');
+  await page.locator('.speak-prompt').waitFor({ state: 'visible' });
+  await page.keyboard.press('e');
+  await page.locator('.conversation').waitFor();
+  assert.equal(await page.locator('.conversation strong').textContent(), 'Ellis');
+  const conversation = (await snapshot()).residents;
+  await page.waitForFunction((t) => window.__playStats.snapshot().time > t + 0.4, (await snapshot()).time);
+  const after = (await snapshot()).residents;
+  assert.equal(after.find((r) => r.id === 'ellis-spawn').mode, 'talking');
+  assert.notEqual(
+    after.find((r) => r.id === 'robin-spawn').x,
+    conversation.find((r) => r.id === 'robin-spawn').x,
+  );
+  await page.keyboard.press('e');
+  await page.keyboard.press('m');
+  await dialog.waitFor();
+  await dialog.locator('button[data-start="' + site.id + '"]').click();
+  await dialog.getByRole('button', { name: 'Restart at ' + site.name, exact: true }).click();
+  await page.waitForURL((url) => url.searchParams.get('start') === site.id);
+  await page.waitForFunction((id) => window.__playStats?.snapshot().startId === id, site.id);
+  const first = await snapshot();
+  assert.deepEqual([first.player.x, first.player.z], [site.x, site.z]);
+  assert.equal(first.residents.length, town.spawns.length);
+  await page.locator('.shell-bar [data-mode="backstage"]').click();
+  await action('select', site.id).click();
+  await action('build-here').click();
+  await action('add', 'park-bench').click();
+  const added = await page.locator('.bs-inspector .bs-title code').textContent();
+  await action('undo').click();
+  assert.equal(await marker(added).count(), 0);
+  await action('redo').click();
+  await saveProject();
+  await action('select', site.id).click();
+  await fillAndCommit(field('name'), 'Foundry playtest');
+  await saveProject();
+  await page.reload();
+  await action('select', site.id).click();
+  assert.equal(await field('name').inputValue(), 'Foundry playtest');
+  await action('focus').click();
+  await page.waitForFunction((id) => window.__playStats?.snapshot().startId === id, site.id);
+  assert.equal((await snapshot()).player.x, site.x);
+  assert.ok(
+    JSON.parse(await readFile(file, 'utf8'))
+      .maps.find((m) => m.id === town.id)
+      .placements.some((p) => p.id === added),
+  );
+  console.log(
+    '7. Opened the full town atlas, restarted at the build site, added a bench, saved a renamed test start and relaunched from it after reload.',
+  );
+}
+
 try {
   await openApplication();
   console.log('Headed Google Chrome', browser.version());
@@ -339,6 +407,7 @@ try {
   await editIsland();
   await editPlaza();
   await restartAndPlay();
+  await checkTown();
   assert.equal(await readFile(shipped, 'utf8'), original);
 } finally {
   await closeApplication();

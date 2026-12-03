@@ -2,10 +2,13 @@ import { WATER_RANGE, distance } from '../sim/spatial.js';
 
 // A controller implements decide(observation) -> action | Promise<action>.
 // The assigned bed is remembered; only the nearby player is visible.
-export function observe(world, opportunity) {
-  const r = world.resident;
+export function observe(
+  world,
+  opportunity,
+  r = world.residents.find((r) => r.id === opportunity.residentId) || world.resident,
+) {
   const bed = world.placements.find((p) => p.id === r.targetId);
-  const edge = world.targetDistance();
+  const edge = world.targetDistance(r.id);
   const playerDistance = distance(r, world.player);
   return {
     trigger: opportunity.reason,
@@ -13,7 +16,7 @@ export function observe(world, opportunity) {
     intention: { activity: 'water-flowers', targetId: r.targetId },
     target: bed ? { id: bed.id, wet: bed.wet, inReach: edge <= WATER_RANGE } : null,
     nearbyPlayer: playerDistance <= 3 ? { distance: Number(playerDistance.toFixed(2)) } : null,
-    previousOutcome: world.lastOutcome ? { ...world.lastOutcome } : null,
+    previousOutcome: r.lastOutcome ? { ...r.lastOutcome } : null,
   };
 }
 
@@ -36,19 +39,24 @@ export function controllerFor(id) {
 
 export function attachResidents(world, resolveController) {
   if (!world.resident) return () => {};
-  const controller = resolveController(world.resident);
+  const controllers = new Map(world.residents.map((r) => [r.id, resolveController(r)]));
   let running = true;
-  const off = world.onOpportunity((opportunity) => {
-    const observation = observe(world, opportunity);
-    world.record('observation', { token: opportunity.token, observation });
+  const off = world.onOpportunity((opportunity, r) => {
+    const controller = controllers.get(r.id);
+    const observation = observe(world, opportunity, r);
+    world.record('observation', { residentId: r.id, token: opportunity.token, observation });
     function submit(action) {
       if (!running) return;
-      world.record('proposal', { token: opportunity.token, action });
-      world.propose(opportunity.token, action);
+      world.record('proposal', { residentId: r.id, token: opportunity.token, action });
+      world.propose(opportunity.token, action, r.id);
     }
     function failed(error) {
       if (!running) return;
-      world.record('controller-error', { token: opportunity.token, message: String(error) });
+      world.record('controller-error', {
+        residentId: r.id,
+        token: opportunity.token,
+        message: String(error),
+      });
       submit({ type: 'controller-error' });
     }
     try {

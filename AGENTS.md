@@ -9,4 +9,4 @@ Start with [the architecture guide](docs/architecture.md) for the content contra
 - `app/` selects controllers and composes the local authoring host, browser routes and headless trace.
 - `tests/` exercises the shared runtime and content paths. Use a disposable project for desktop acceptance.
 
-Run `npm ci`, `npm test` and `npm run trace`. Launch the local client with `npm start`. Keep the checked-in plaza in its initial dry state.
+Run `npm ci`, `npm test` and `npm run trace`. Launch the local client with `npm start`. Alder Bay is the default town and Garden Plaza is the compact regression map. Keep the checked-in beds dry. Use saved test starts for repeatable district scenarios.

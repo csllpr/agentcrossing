@@ -32,14 +32,15 @@ export function rendererFor(container) {
 function meadowTexture(map, size, paths, assets) {
   const rng = random(15),
     can = document.createElement('canvas');
-  can.width = can.height = 1536;
+  const density = Math.min(4, Math.max(1, (size * size) / (52 * 52)));
+  can.width = can.height = Math.min(3072, Math.max(1536, Math.ceil(size * 25)));
   const ctx = can.getContext('2d');
-  ctx.scale(1536 / size, 1536 / size);
+  ctx.scale(can.width / size, can.height / size);
   ctx.translate(size / 2, size / 2);
   ctx.fillStyle = '#9dc97f';
   ctx.fillRect(-size / 2, -size / 2, size, size);
   // Broad patches and small blade clusters read at different camera distances.
-  for (let i = 0; i < 190; i++) {
+  for (let i = 0; i < 190 * density; i++) {
     const x = (rng() - 0.5) * size,
       z = (rng() - 0.5) * size,
       radius = 1.2 + rng() * 3.2;
@@ -49,7 +50,7 @@ function meadowTexture(map, size, paths, assets) {
     ctx.fillStyle = glow;
     ctx.fillRect(x - radius, z - radius, radius * 2, radius * 2);
   }
-  for (let i = 0; i < 2400; i++) {
+  for (let i = 0; i < 2400 * density; i++) {
     const x = (rng() - 0.5) * size,
       z = (rng() - 0.5) * size;
     ctx.fillStyle = ['#91bd78', '#b1d48a', '#93c384', '#b0cd7e'][i % 4];
@@ -83,7 +84,7 @@ function meadowTexture(map, size, paths, assets) {
       ctx.stroke();
     }
   }
-  for (let i = 0; i < 12000; i++) {
+  for (let i = 0; i < 12000 * density; i++) {
     const x = (rng() - 0.5) * size,
       z = (rng() - 0.5) * size;
     if (!onPlazaPath(paths, x, z, -0.09)) continue;
@@ -91,6 +92,27 @@ function meadowTexture(map, size, paths, assets) {
     ctx.beginPath();
     ctx.ellipse(x, z, 0.026 + rng() * 0.058, 0.012 + rng() * 0.033, rng() * 3, 0, Math.PI * 2);
     ctx.fill();
+  }
+  const paved = map.terrain?.features.filter((f) => f.kind === 'road' && f.surface === 'stone') || [];
+  if (paved.length) {
+    // A repeating world-space paving bond stays aligned at adjoining streets.
+    const tile = document.createElement('canvas');
+    tile.width = tile.height = 96;
+    const stone = tile.getContext('2d');
+    stone.fillStyle = '#b7aa8f';
+    stone.fillRect(0, 0, 96, 96);
+    for (let row = 0; row < 4; row++) {
+      for (let col = -1; col < 3; col++) {
+        stone.fillStyle = ['#d4c8ac', '#d9ccb3', '#d6cbb4', '#d0c5ad'][(row + col + 4) % 4];
+        stone.beginPath();
+        stone.roundRect(col * 48 + (row % 2) * 24 + 1, row * 24 + 1, 47, 23, 3);
+        stone.fill();
+      }
+    }
+    const pattern = ctx.createPattern(tile, 'repeat');
+    pattern.setTransform(new DOMMatrix().scale(1.6 / 96));
+    ctx.fillStyle = pattern;
+    for (const f of paved) ctx.fillRect(f.x - f.width / 2, f.z - f.depth / 2, f.width, f.depth);
   }
   // Static contact shading follows each occupied footprint, including edited
   // placements. It is baked once into the ground texture in world coordinates.

@@ -151,6 +151,1182 @@
           }
         ]
       }
+    },
+    {
+      "id": "alder-bay",
+      "name": "Alder Bay",
+      "width": 112,
+      "depth": 96,
+      "player": {
+        "assetId": "player",
+        "x": -4,
+        "z": 2,
+        "rotation": 90
+      },
+      "placements": [
+        {
+          "id": "civic-hall",
+          "assetId": "town-hall",
+          "x": -3.5,
+          "z": -6,
+          "rotation": 0
+        },
+        {
+          "id": "market-stand-01",
+          "assetId": "market-stall",
+          "x": 3.1,
+          "z": -4.5,
+          "rotation": 0
+        },
+        {
+          "id": "market-stand-02",
+          "assetId": "market-stall",
+          "x": 7.1,
+          "z": -4.5,
+          "rotation": 0
+        },
+        {
+          "id": "square-bench",
+          "assetId": "park-bench",
+          "x": -7.25,
+          "z": -1.05,
+          "rotation": 90
+        },
+        {
+          "id": "market-directions",
+          "assetId": "waypost",
+          "x": 8.2,
+          "z": 4.05,
+          "rotation": 0
+        },
+        {
+          "id": "square-planter",
+          "assetId": "flower-bed",
+          "x": 6.8,
+          "z": -0.55,
+          "rotation": 0,
+          "wet": false
+        },
+        {
+          "id": "hall-alder-01",
+          "assetId": "tree",
+          "x": -9.9,
+          "z": -6.5,
+          "rotation": 0
+        },
+        {
+          "id": "hall-alder-02",
+          "assetId": "tree",
+          "x": -8.5,
+          "z": -12,
+          "rotation": 0
+        },
+        {
+          "id": "hall-alder-03",
+          "assetId": "tree",
+          "x": 9.6,
+          "z": -6.5,
+          "rotation": 0
+        },
+        {
+          "id": "alder-walk-bench",
+          "assetId": "park-bench",
+          "x": 12.5,
+          "z": 0,
+          "rotation": 0
+        },
+        {
+          "id": "river-steps-sign",
+          "assetId": "waypost",
+          "x": 20.2,
+          "z": 4.3,
+          "rotation": 90
+        },
+        {
+          "id": "riverside-alder-01",
+          "assetId": "tree",
+          "x": 19,
+          "z": -7.5,
+          "rotation": 0
+        },
+        {
+          "id": "riverside-alder-02",
+          "assetId": "tree",
+          "x": 20.1,
+          "z": 8,
+          "rotation": 0
+        },
+        {
+          "id": "riverside-alder-03",
+          "assetId": "tree",
+          "x": 21,
+          "z": 13.5,
+          "rotation": 0
+        },
+        {
+          "id": "garden-apple-01",
+          "assetId": "tree",
+          "x": 2.7,
+          "z": -15.1,
+          "rotation": 0
+        },
+        {
+          "id": "garden-apple-02",
+          "assetId": "tree",
+          "x": 11.7,
+          "z": -16.7,
+          "rotation": 0
+        },
+        {
+          "id": "juniper-bed",
+          "assetId": "flower-bed",
+          "x": 9,
+          "z": -12.1,
+          "rotation": 0,
+          "wet": false
+        },
+        {
+          "id": "herb-bed",
+          "assetId": "flower-bed",
+          "x": 5.5,
+          "z": -12.1,
+          "rotation": 0,
+          "wet": false
+        },
+        {
+          "id": "salad-bed",
+          "assetId": "flower-bed",
+          "x": 2,
+          "z": -12.1,
+          "rotation": 0,
+          "wet": false
+        },
+        {
+          "id": "garden-produce",
+          "assetId": "market-stall",
+          "x": 15,
+          "z": -14,
+          "rotation": 0
+        },
+        {
+          "id": "garden-gate",
+          "assetId": "waypost",
+          "x": 13,
+          "z": -8,
+          "rotation": 0
+        },
+        {
+          "id": "post-cottage",
+          "assetId": "house",
+          "x": -40,
+          "z": -3.75,
+          "rotation": 0
+        },
+        {
+          "id": "mint-cottage",
+          "assetId": "sage-cottage",
+          "x": -31,
+          "z": -4.5,
+          "rotation": 0
+        },
+        {
+          "id": "bell-cottage",
+          "assetId": "blue-cottage",
+          "x": -22.6,
+          "z": -3.75,
+          "rotation": 0
+        },
+        {
+          "id": "mill-cottage",
+          "assetId": "blue-cottage",
+          "x": -44,
+          "z": 14.2,
+          "rotation": 180
+        },
+        {
+          "id": "plum-cottage",
+          "assetId": "house",
+          "x": -34,
+          "z": 14.4,
+          "rotation": 180
+        },
+        {
+          "id": "rose-cottage",
+          "assetId": "sage-cottage",
+          "x": -24,
+          "z": 14.2,
+          "rotation": 180
+        },
+        {
+          "id": "keeper-cottage",
+          "assetId": "house",
+          "x": 47.5,
+          "z": 16.2,
+          "rotation": 0
+        },
+        {
+          "id": "bank-cottage",
+          "assetId": "blue-cottage",
+          "x": 47,
+          "z": -3,
+          "rotation": 0
+        },
+        {
+          "id": "cottage-alder-01",
+          "assetId": "tree",
+          "x": -46.2,
+          "z": -5.4,
+          "rotation": 0
+        },
+        {
+          "id": "cottage-alder-02",
+          "assetId": "tree",
+          "x": -35.5,
+          "z": -7.4,
+          "rotation": 0
+        },
+        {
+          "id": "cottage-alder-03",
+          "assetId": "tree",
+          "x": -26.8,
+          "z": -6.7,
+          "rotation": 0
+        },
+        {
+          "id": "cottage-alder-04",
+          "assetId": "tree",
+          "x": -37.7,
+          "z": 16.8,
+          "rotation": 0
+        },
+        {
+          "id": "cottage-alder-05",
+          "assetId": "tree",
+          "x": -29.2,
+          "z": 15.3,
+          "rotation": 0
+        },
+        {
+          "id": "mill-front-flowers",
+          "assetId": "flower-bed",
+          "x": -37.8,
+          "z": 12.9,
+          "rotation": 90,
+          "wet": false
+        },
+        {
+          "id": "west-end-flowers",
+          "assetId": "flower-bed",
+          "x": -25.9,
+          "z": -3.25,
+          "rotation": 90,
+          "wet": false
+        },
+        {
+          "id": "crescent-seat",
+          "assetId": "park-bench",
+          "x": -31.5,
+          "z": 7.1,
+          "rotation": 180
+        },
+        {
+          "id": "crescent-turn",
+          "assetId": "waypost",
+          "x": -18.9,
+          "z": 7.55,
+          "rotation": 0
+        },
+        {
+          "id": "west-meadow-marker",
+          "assetId": "waypost",
+          "x": -46.5,
+          "z": -11.3,
+          "rotation": 90
+        },
+        {
+          "id": "ridge-pine-01",
+          "assetId": "pine-tree",
+          "x": -38,
+          "z": -39,
+          "rotation": 0
+        },
+        {
+          "id": "ridge-pine-02",
+          "assetId": "pine-tree",
+          "x": -35,
+          "z": -37,
+          "rotation": 0
+        },
+        {
+          "id": "ridge-pine-03",
+          "assetId": "pine-tree",
+          "x": -36,
+          "z": -32,
+          "rotation": 0
+        },
+        {
+          "id": "ridge-pine-04",
+          "assetId": "pine-tree",
+          "x": -30,
+          "z": -39.3,
+          "rotation": 0
+        },
+        {
+          "id": "ridge-pine-05",
+          "assetId": "pine-tree",
+          "x": -8,
+          "z": -38,
+          "rotation": 0
+        },
+        {
+          "id": "ridge-pine-06",
+          "assetId": "pine-tree",
+          "x": -4,
+          "z": -35,
+          "rotation": 0
+        },
+        {
+          "id": "ridge-pine-07",
+          "assetId": "pine-tree",
+          "x": -7,
+          "z": -32,
+          "rotation": 0
+        },
+        {
+          "id": "ridge-alder-01",
+          "assetId": "tree",
+          "x": -24,
+          "z": -36,
+          "rotation": 0
+        },
+        {
+          "id": "ridge-alder-02",
+          "assetId": "tree",
+          "x": -31,
+          "z": -25.8,
+          "rotation": 0
+        },
+        {
+          "id": "ridge-alder-03",
+          "assetId": "tree",
+          "x": -18.8,
+          "z": -39,
+          "rotation": 0
+        },
+        {
+          "id": "ridge-seat",
+          "assetId": "park-bench",
+          "x": -25.5,
+          "z": -32.2,
+          "rotation": 0
+        },
+        {
+          "id": "lookout-seat",
+          "assetId": "park-bench",
+          "x": -21.8,
+          "z": -32.2,
+          "rotation": 0
+        },
+        {
+          "id": "ridge-sign",
+          "assetId": "waypost",
+          "x": -18.8,
+          "z": -25.8,
+          "rotation": 0
+        },
+        {
+          "id": "cove-seat",
+          "assetId": "park-bench",
+          "x": -46.5,
+          "z": -17.5,
+          "rotation": 270
+        },
+        {
+          "id": "bluff-pine-01",
+          "assetId": "pine-tree",
+          "x": 35.3,
+          "z": -34.2,
+          "rotation": 0
+        },
+        {
+          "id": "bluff-pine-02",
+          "assetId": "pine-tree",
+          "x": 38.3,
+          "z": -32,
+          "rotation": 0
+        },
+        {
+          "id": "bluff-pine-03",
+          "assetId": "pine-tree",
+          "x": 47.5,
+          "z": -34.5,
+          "rotation": 0
+        },
+        {
+          "id": "bluff-pine-04",
+          "assetId": "pine-tree",
+          "x": 49.4,
+          "z": -30.7,
+          "rotation": 0
+        },
+        {
+          "id": "bluff-pine-05",
+          "assetId": "pine-tree",
+          "x": 48.3,
+          "z": -22.3,
+          "rotation": 0
+        },
+        {
+          "id": "bluff-seat",
+          "assetId": "park-bench",
+          "x": 36,
+          "z": -22.5,
+          "rotation": 270
+        },
+        {
+          "id": "bluff-fork",
+          "assetId": "waypost",
+          "x": 43.8,
+          "z": -25.9,
+          "rotation": 0
+        },
+        {
+          "id": "north-thicket-01",
+          "assetId": "pine-tree",
+          "x": 8,
+          "z": -42,
+          "rotation": 0
+        },
+        {
+          "id": "north-thicket-02",
+          "assetId": "pine-tree",
+          "x": 6,
+          "z": -45,
+          "rotation": 0
+        },
+        {
+          "id": "north-thicket-03",
+          "assetId": "pine-tree",
+          "x": 12,
+          "z": -35,
+          "rotation": 0
+        },
+        {
+          "id": "north-thicket-04",
+          "assetId": "pine-tree",
+          "x": 28.9,
+          "z": -40,
+          "rotation": 0
+        },
+        {
+          "id": "north-thicket-05",
+          "assetId": "pine-tree",
+          "x": 31,
+          "z": -42,
+          "rotation": 0
+        },
+        {
+          "id": "orchard-fruit-01",
+          "assetId": "tree",
+          "x": 31.9,
+          "z": 6.5,
+          "rotation": 0
+        },
+        {
+          "id": "orchard-fruit-02",
+          "assetId": "tree",
+          "x": 39.8,
+          "z": 6.5,
+          "rotation": 0
+        },
+        {
+          "id": "orchard-fruit-03",
+          "assetId": "tree",
+          "x": 31.9,
+          "z": 10.6,
+          "rotation": 0
+        },
+        {
+          "id": "orchard-fruit-04",
+          "assetId": "tree",
+          "x": 39.8,
+          "z": 10.6,
+          "rotation": 0
+        },
+        {
+          "id": "orchard-fruit-05",
+          "assetId": "tree",
+          "x": 31.9,
+          "z": 14.7,
+          "rotation": 0
+        },
+        {
+          "id": "orchard-fruit-06",
+          "assetId": "tree",
+          "x": 39.8,
+          "z": 14.7,
+          "rotation": 0
+        },
+        {
+          "id": "orchard-nursery-bed",
+          "assetId": "flower-bed",
+          "x": 32.2,
+          "z": 18.8,
+          "rotation": 0,
+          "wet": false
+        },
+        {
+          "id": "orchard-fruit-stall",
+          "assetId": "market-stall",
+          "x": 38.5,
+          "z": 19.1,
+          "rotation": 0
+        },
+        {
+          "id": "orchard-marker",
+          "assetId": "waypost",
+          "x": 34.6,
+          "z": 4.05,
+          "rotation": 0
+        },
+        {
+          "id": "orchard-seat",
+          "assetId": "park-bench",
+          "x": 48.1,
+          "z": 23.65,
+          "rotation": 180
+        },
+        {
+          "id": "bank-alder-01",
+          "assetId": "tree",
+          "x": 46,
+          "z": -8.9,
+          "rotation": 0
+        },
+        {
+          "id": "bank-alder-02",
+          "assetId": "tree",
+          "x": 51,
+          "z": 12,
+          "rotation": 0
+        },
+        {
+          "id": "bank-alder-03",
+          "assetId": "tree",
+          "x": 49.3,
+          "z": 28.8,
+          "rotation": 0
+        },
+        {
+          "id": "fish-counter",
+          "assetId": "market-stall",
+          "x": -12,
+          "z": 36.65,
+          "rotation": 0
+        },
+        {
+          "id": "quay-bench",
+          "assetId": "park-bench",
+          "x": -6,
+          "z": 45.8,
+          "rotation": 180
+        },
+        {
+          "id": "pier-marker",
+          "assetId": "waypost",
+          "x": -0.4,
+          "z": 42.1,
+          "rotation": 0
+        },
+        {
+          "id": "quay-pine-01",
+          "assetId": "pine-tree",
+          "x": -23.7,
+          "z": 44.1,
+          "rotation": 0
+        },
+        {
+          "id": "quay-pine-02",
+          "assetId": "pine-tree",
+          "x": -27.2,
+          "z": 42.5,
+          "rotation": 0
+        },
+        {
+          "id": "quay-pine-03",
+          "assetId": "pine-tree",
+          "x": -33.2,
+          "z": 43,
+          "rotation": 0
+        },
+        {
+          "id": "quay-pine-04",
+          "assetId": "pine-tree",
+          "x": -47,
+          "z": 31.8,
+          "rotation": 0
+        },
+        {
+          "id": "mill-bank-seat",
+          "assetId": "park-bench",
+          "x": -44.2,
+          "z": 25.4,
+          "rotation": 180
+        },
+        {
+          "id": "foundry-marker",
+          "assetId": "waypost",
+          "x": -4.5,
+          "z": 14.8,
+          "rotation": 0
+        },
+        {
+          "id": "field-alder",
+          "assetId": "tree",
+          "x": 7.8,
+          "z": 24,
+          "rotation": 0
+        },
+        {
+          "id": "riverside-seat",
+          "assetId": "park-bench",
+          "x": 8.3,
+          "z": 21.7,
+          "rotation": 90
+        },
+        {
+          "id": "south-alder-01",
+          "assetId": "tree",
+          "x": 37.5,
+          "z": 34.7,
+          "rotation": 0
+        },
+        {
+          "id": "south-alder-02",
+          "assetId": "tree",
+          "x": 40,
+          "z": 38,
+          "rotation": 0
+        },
+        {
+          "id": "south-alder-03",
+          "assetId": "tree",
+          "x": 49,
+          "z": 36,
+          "rotation": 0
+        },
+        {
+          "id": "south-alder-04",
+          "assetId": "tree",
+          "x": 46.4,
+          "z": 42.2,
+          "rotation": 0
+        }
+      ],
+      "spawns": [
+        {
+          "id": "robin-spawn",
+          "characterId": "robin",
+          "x": -3.7,
+          "z": -0.55,
+          "rotation": 90,
+          "targetId": "square-planter",
+          "toolAssetId": "watering-can"
+        },
+        {
+          "id": "june-spawn",
+          "characterId": "june",
+          "x": 1.5,
+          "z": -9.5,
+          "rotation": 90,
+          "targetId": "juniper-bed",
+          "toolAssetId": "watering-can"
+        },
+        {
+          "id": "ellis-spawn",
+          "characterId": "ellis",
+          "x": 36,
+          "z": 8.5,
+          "rotation": 180,
+          "targetId": "orchard-nursery-bed",
+          "toolAssetId": "watering-can"
+        }
+      ],
+      "testStarts": [
+        {
+          "id": "market-square",
+          "name": "Market Square",
+          "x": -4,
+          "z": 2,
+          "rotation": 90
+        },
+        {
+          "id": "west-end",
+          "name": "West End",
+          "x": -35,
+          "z": 2,
+          "rotation": 0
+        },
+        {
+          "id": "north-ridge",
+          "name": "North Ridge",
+          "x": -25,
+          "z": -28,
+          "rotation": 0
+        },
+        {
+          "id": "pine-bluff",
+          "name": "Pine Bluff",
+          "x": 42,
+          "z": -28,
+          "rotation": 0
+        },
+        {
+          "id": "east-orchard",
+          "name": "East Orchard",
+          "x": 36,
+          "z": 10.5,
+          "rotation": 0
+        },
+        {
+          "id": "kitchen-garden",
+          "name": "Kitchen Garden",
+          "x": 6.5,
+          "z": -10,
+          "rotation": 180
+        },
+        {
+          "id": "harbour-landing",
+          "name": "Harbour Landing",
+          "x": 3.4,
+          "z": 44,
+          "rotation": 90
+        },
+        {
+          "id": "foundry-field",
+          "name": "Foundry Field",
+          "x": -3,
+          "z": 18,
+          "rotation": 90
+        }
+      ],
+      "terrain": {
+        "baseHeight": 1.2,
+        "seaLevel": 0,
+        "features": [
+          {
+            "id": "granite-ridge",
+            "name": "Granite Ridge",
+            "kind": "height",
+            "x": -19.5,
+            "z": -33,
+            "width": 45,
+            "depth": 18,
+            "rise": 2
+          },
+          {
+            "id": "ridge-south-rise",
+            "name": "Ridge Steps",
+            "kind": "slope",
+            "x": -17,
+            "z": -21,
+            "width": 4,
+            "depth": 6,
+            "rise": 2,
+            "uphill": "north"
+          },
+          {
+            "id": "ridge-east-rise",
+            "name": "Ridge Descent",
+            "kind": "slope",
+            "x": 5.5,
+            "z": -28,
+            "width": 5,
+            "depth": 3.4,
+            "rise": 2,
+            "uphill": "west"
+          },
+          {
+            "id": "spruce-bluff",
+            "name": "Spruce Bluff",
+            "kind": "height",
+            "x": 42.5,
+            "z": -28,
+            "width": 19,
+            "depth": 18,
+            "rise": 3
+          },
+          {
+            "id": "bluff-west-rise",
+            "name": "Footbridge Steps",
+            "kind": "slope",
+            "x": 30,
+            "z": -28,
+            "width": 6,
+            "depth": 3.4,
+            "rise": 3,
+            "uphill": "east"
+          },
+          {
+            "id": "bluff-south-rise",
+            "name": "Pine Steps",
+            "kind": "slope",
+            "x": 42,
+            "z": -15,
+            "width": 3.6,
+            "depth": 8,
+            "rise": 3,
+            "uphill": "north"
+          },
+          {
+            "id": "alder-headwater",
+            "name": "Alder River • Headwater",
+            "kind": "river",
+            "x": 18,
+            "z": -34,
+            "width": 4,
+            "depth": 28
+          },
+          {
+            "id": "alder-north-bend",
+            "name": "Alder River • North Bend",
+            "kind": "river",
+            "x": 22.25,
+            "z": -18,
+            "width": 12.5,
+            "depth": 4
+          },
+          {
+            "id": "alder-market-reach",
+            "name": "Alder River • Market Reach",
+            "kind": "river",
+            "x": 26,
+            "z": 0.5,
+            "width": 5,
+            "depth": 33
+          },
+          {
+            "id": "alder-lower-bend",
+            "name": "Alder River • Lower Bend",
+            "kind": "river",
+            "x": 19.75,
+            "z": 19,
+            "width": 17.5,
+            "depth": 4
+          },
+          {
+            "id": "alder-estuary",
+            "name": "Alder River • Estuary",
+            "kind": "river",
+            "x": 13.5,
+            "z": 29.5,
+            "width": 5,
+            "depth": 17
+          },
+          {
+            "id": "mill-inlet",
+            "name": "Mill Inlet",
+            "kind": "river",
+            "x": -40,
+            "z": 21,
+            "width": 32,
+            "depth": 4
+          },
+          {
+            "id": "mill-race",
+            "name": "Mill Race",
+            "kind": "river",
+            "x": -26,
+            "z": 27,
+            "width": 4,
+            "depth": 8
+          },
+          {
+            "id": "mill-channel",
+            "name": "Mill Channel",
+            "kind": "river",
+            "x": -8.5,
+            "z": 33,
+            "width": 39,
+            "depth": 4
+          },
+          {
+            "id": "harbour-inner-basin",
+            "name": "Inner Harbour",
+            "kind": "river",
+            "x": 14,
+            "z": 39.5,
+            "width": 20,
+            "depth": 3
+          },
+          {
+            "id": "harbour-outer-basin",
+            "name": "Alder Bay",
+            "kind": "river",
+            "x": 14.5,
+            "z": 44.5,
+            "width": 27,
+            "depth": 7
+          },
+          {
+            "id": "harbour-tidal-flats",
+            "name": "Cockle Flats",
+            "kind": "river",
+            "x": 33.5,
+            "z": 46,
+            "width": 11,
+            "depth": 4
+          },
+          {
+            "id": "west-cove",
+            "name": "West Cove",
+            "kind": "river",
+            "x": -52,
+            "z": -28.5,
+            "width": 8,
+            "depth": 17
+          },
+          {
+            "id": "west-cove-nook",
+            "name": "Cove Head",
+            "kind": "river",
+            "x": -46.5,
+            "z": -28.5,
+            "width": 3,
+            "depth": 7
+          },
+          {
+            "id": "main-street",
+            "name": "Main Street",
+            "kind": "road",
+            "x": 0.5,
+            "z": 2,
+            "width": 93,
+            "depth": 3.2
+          },
+          {
+            "id": "ridge-road",
+            "name": "Ridge Road",
+            "kind": "road",
+            "x": -17,
+            "z": 1.3999999999999986,
+            "width": 3.200000000000001,
+            "depth": 74.8
+          },
+          {
+            "id": "east-bank-road",
+            "name": "East Bank Road",
+            "kind": "road",
+            "x": 42,
+            "z": -3.5,
+            "width": 3.200000000000003,
+            "depth": 61
+          },
+          {
+            "id": "high-road",
+            "name": "High Road",
+            "kind": "road",
+            "x": 4.5,
+            "z": -28,
+            "width": 83,
+            "depth": 2.6000000000000014
+          },
+          {
+            "id": "orchard-road",
+            "name": "Orchard Road",
+            "kind": "road",
+            "x": 14,
+            "z": 27,
+            "width": 62,
+            "depth": 2.799999999999997
+          },
+          {
+            "id": "mill-walk",
+            "name": "Mill Walk",
+            "kind": "road",
+            "x": -40,
+            "z": 23.875,
+            "width": 2.799999999999997,
+            "depth": 30.25
+          },
+          {
+            "id": "quay-street",
+            "name": "Quay Street",
+            "kind": "road",
+            "x": -22,
+            "z": 39,
+            "width": 46,
+            "depth": 2.799999999999997,
+            "surface": "stone"
+          },
+          {
+            "id": "cottage-crescent",
+            "name": "Cottage Crescent",
+            "kind": "road",
+            "x": -31,
+            "z": 9.5,
+            "width": 28,
+            "depth": 2.3999999999999986
+          },
+          {
+            "id": "western-verge",
+            "name": "School Lane",
+            "kind": "road",
+            "x": -44.75,
+            "z": 5.55,
+            "width": 2.5,
+            "depth": 9.9
+          },
+          {
+            "id": "garden-lane",
+            "name": "Garden Lane",
+            "kind": "road",
+            "x": 0,
+            "z": -10,
+            "width": 34,
+            "depth": 2
+          },
+          {
+            "id": "garden-end",
+            "name": "Garden Gate Lane",
+            "kind": "road",
+            "x": 14,
+            "z": -4.3,
+            "width": 1.8000000000000007,
+            "depth": 12.6
+          },
+          {
+            "id": "common-path",
+            "name": "Common Path",
+            "kind": "road",
+            "x": -3,
+            "z": 15.125,
+            "width": 1.7000000000000002,
+            "depth": 23.75
+          },
+          {
+            "id": "quay-approach",
+            "name": "Harbour Approach",
+            "kind": "road",
+            "x": -7.9,
+            "z": 41.45,
+            "width": 2.2,
+            "depth": 5.5,
+            "surface": "stone"
+          },
+          {
+            "id": "promenade",
+            "name": "Ferry Promenade",
+            "kind": "road",
+            "x": -4.1,
+            "z": 44,
+            "width": 9.8,
+            "depth": 2.4000000000000057,
+            "surface": "stone"
+          },
+          {
+            "id": "east-close",
+            "name": "East Close",
+            "kind": "road",
+            "x": 41.9,
+            "z": 21.5,
+            "width": 18.200000000000003,
+            "depth": 2.6000000000000014
+          },
+          {
+            "id": "orchard-aisle",
+            "name": "Orchard Aisle",
+            "kind": "road",
+            "x": 36,
+            "z": 11.55,
+            "width": 1.9000000000000057,
+            "depth": 19.9
+          },
+          {
+            "id": "hall-paving",
+            "name": "Market Square",
+            "kind": "road",
+            "x": 0.125,
+            "z": 0.8500000000000001,
+            "width": 17.75,
+            "depth": 7.7,
+            "surface": "stone"
+          },
+          {
+            "id": "ridge-green",
+            "name": "Lookout Green",
+            "kind": "road",
+            "x": -24.75,
+            "z": -29.85,
+            "width": 9.5,
+            "depth": 6.300000000000001
+          },
+          {
+            "id": "quay-market",
+            "name": "Fish Market",
+            "kind": "road",
+            "x": -12.1,
+            "z": 38.5,
+            "width": 9.8,
+            "depth": 5,
+            "surface": "stone"
+          },
+          {
+            "id": "market-bridge",
+            "name": "Market Bridge",
+            "kind": "bridge",
+            "x": 26,
+            "z": 2,
+            "width": 7,
+            "depth": 3.2
+          },
+          {
+            "id": "ridge-footbridge",
+            "name": "Ridge Footbridge",
+            "kind": "bridge",
+            "x": 18,
+            "z": -28,
+            "width": 6,
+            "depth": 2.6
+          },
+          {
+            "id": "orchard-bridge",
+            "name": "Orchard Bridge",
+            "kind": "bridge",
+            "x": 13.5,
+            "z": 27,
+            "width": 7,
+            "depth": 2.8
+          },
+          {
+            "id": "mill-bridge",
+            "name": "Mill Bridge",
+            "kind": "bridge",
+            "x": -40,
+            "z": 21,
+            "width": 2.8,
+            "depth": 6.4
+          },
+          {
+            "id": "quay-bridge",
+            "name": "Quay Bridge",
+            "kind": "bridge",
+            "x": -17,
+            "z": 33,
+            "width": 3.2,
+            "depth": 6.4
+          },
+          {
+            "id": "ferry-pier",
+            "name": "Ferry Pier",
+            "kind": "bridge",
+            "x": 3.6,
+            "z": 44,
+            "width": 8.4,
+            "depth": 2.4
+          }
+        ]
+      }
     }
   ],
   "characters": [
@@ -159,6 +1335,20 @@
       "name": "Robin",
       "description": "Tends the flowers by the plaza path.",
       "appearanceAssetId": "gardener",
+      "controllerId": "gardening"
+    },
+    {
+      "id": "june",
+      "name": "June",
+      "description": "Tends the beds at Kitchen Garden.",
+      "appearanceAssetId": "june-appearance",
+      "controllerId": "gardening"
+    },
+    {
+      "id": "ellis",
+      "name": "Ellis",
+      "description": "Looks after the nursery bed in East Orchard.",
+      "appearanceAssetId": "ellis-appearance",
       "controllerId": "gardening"
     }
   ],
@@ -228,6 +1418,106 @@
         0.7,
         0.7
       ]
+    },
+    {
+      "id": "town-hall",
+      "name": "Town hall",
+      "type": "model",
+      "source": "content/models/town-hall.json",
+      "provenance": "Original model for Agent Crossing.",
+      "footprint": [
+        7,
+        4.8
+      ]
+    },
+    {
+      "id": "market-stall",
+      "name": "Produce stall",
+      "type": "model",
+      "source": "content/models/market-stall.json",
+      "provenance": "Original model for Agent Crossing.",
+      "footprint": [
+        3,
+        2
+      ]
+    },
+    {
+      "id": "park-bench",
+      "name": "Park bench",
+      "type": "model",
+      "source": "content/models/park-bench.json",
+      "provenance": "Original model for Agent Crossing.",
+      "footprint": [
+        1.8,
+        0.8
+      ]
+    },
+    {
+      "id": "pine-tree",
+      "name": "Pine tree",
+      "type": "model",
+      "source": "content/models/pine-tree.json",
+      "provenance": "Original model for Agent Crossing.",
+      "footprint": [
+        1,
+        1
+      ]
+    },
+    {
+      "id": "waypost",
+      "name": "Waypost",
+      "type": "model",
+      "source": "content/models/waypost.json",
+      "provenance": "Original model for Agent Crossing.",
+      "footprint": [
+        0.55,
+        0.55
+      ]
+    },
+    {
+      "id": "sage-cottage",
+      "name": "Sage cottage",
+      "type": "model",
+      "source": "content/models/sage-cottage.json",
+      "provenance": "Original Agent Crossing cottage with a painted roof colourway.",
+      "footprint": [
+        4.8,
+        3.8
+      ]
+    },
+    {
+      "id": "blue-cottage",
+      "name": "Blue cottage",
+      "type": "model",
+      "source": "content/models/blue-cottage.json",
+      "provenance": "Original Agent Crossing cottage with a painted roof colourway.",
+      "footprint": [
+        4.8,
+        3.8
+      ]
+    },
+    {
+      "id": "june-appearance",
+      "name": "June",
+      "type": "model",
+      "source": "content/models/june-appearance.json",
+      "provenance": "Original Agent Crossing resident model and palette.",
+      "footprint": [
+        0.7,
+        0.7
+      ]
+    },
+    {
+      "id": "ellis-appearance",
+      "name": "Ellis",
+      "type": "model",
+      "source": "content/models/ellis-appearance.json",
+      "provenance": "Original Agent Crossing resident model and palette.",
+      "footprint": [
+        0.7,
+        0.7
+      ]
     }
-  ]
+  ],
+  "defaultMapId": "alder-bay"
 }

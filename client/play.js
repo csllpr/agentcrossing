@@ -2,6 +2,9 @@ import * as T from 'three';
 import { createModel, animateActor } from './models.js';
 import { landscape, lighting, rendererFor } from './environment.js';
 import { disposeTree } from './geometry.js';
+import { residentView } from './resident-view.js';
+import { mountTownMap } from './town-map.js';
+import { townHorizon } from './town-horizon.js';
 import { surfaceAt } from '../content/terrain.js';
 
 const stylesheet = document.createElement('link');
@@ -37,24 +40,41 @@ function hud(root, map, name) {
   return el;
 }
 
-export async function mountPlay(root, { project, map, session: world, focusId, onRestart }) {
+export async function mountPlay(
+  root,
+  { project, map, session: world, focusId, startId, onRestart, onStart },
+) {
   const asset = (id) => project.assets.find((a) => a.id === id);
-  const character = project.characters.find((c) => c.id === world.resident?.characterId);
-  const [player, resident, tool, ...props] = await Promise.all([
+  // Share geometry for repeated buildings and trees within this scene. Each
+  // animated model and each bed keeps its own joints and wetness display.
+  const staticModels = new Map();
+  async function placementModel(p) {
+    if (!staticModels.has(p.assetId)) {
+      const first = createModel(asset(p.assetId));
+      staticModels.set(p.assetId, first);
+      return first;
+    }
+    const first = await staticModels.get(p.assetId);
+    return Object.keys(first.userData).length ? createModel(asset(p.assetId)) : first.clone();
+  }
+  const [player, residents, props] = await Promise.all([
     createModel(asset(map.player.assetId || 'player')),
-    character ? createModel(asset(character.appearanceAssetId)) : null,
-    world.resident ? createModel(asset(world.resident.toolAssetId)) : null,
-    ...world.placements.map((p) => createModel(asset(p.assetId))),
+    Promise.all(world.residents.map((r) => residentView(r, project, world))),
+    Promise.all(world.placements.map(placementModel)),
   ]);
   const scene = new T.Scene(),
     camera = new T.OrthographicCamera(-10, 10, 6, -6, 0.1, 180);
   const renderer = rendererFor(root);
   const canvas = renderer.domElement;
   canvas.tabIndex = 0;
-  canvas.setAttribute('aria-label', 'Playable plaza');
+  canvas.setAttribute('aria-label', 'Playable ' + map.name);
   const updateLandscape = landscape(scene, map, project.assets);
   const surface = (p) => surfaceAt(map, p.x, p.z);
-  lighting(scene);
+  const sunLight = lighting(scene);
+  scene.add(sunLight.target);
+  const sunOffset = sunLight.position.clone();
+  const largeMap = Math.max(map.width, map.depth) > 40;
+  if (largeMap && map.terrain) scene.fog = new T.Fog('#c6e6e4', 20, 49);
   const fixed = new Map();
   world.placements.forEach((p, i) => {
     const model = props[i];
@@ -65,38 +85,35 @@ export async function mountPlay(root, { project, map, session: world, focusId, o
     fixed.set(p.id, model);
   });
   scene.add(player);
-  if (resident) {
-    scene.add(resident);
-    (resident.userData.grip || resident).add(tool);
-  }
-  const drops = new T.InstancedMesh(
-    new T.SphereGeometry(0.037, 7, 6),
-    new T.MeshBasicMaterial({ color: '#a7e4e9' }),
-    9,
-  );
-  drops.visible = false;
-  scene.add(drops);
-  const dropMatrix = new T.Matrix4(),
-    tip = new T.Vector3();
+  for (const view of residents) scene.add(view.model, view.drops);
   const focus =
     world.placements.find((p) => p.id === focusId) ||
     map.terrain?.features.find((f) => f.id === focusId) ||
-    (focusId && world.resident?.id === focusId ? world.resident : null);
+    world.residents.find((r) => r.id === focusId);
+  const horizon =
+    largeMap && map.terrain ? townHorizon(scene, fixed, [player, ...residents.map((v) => v.model)]) : null;
+  const centralStart = !startId || startId === map.testStarts?.[0]?.id;
   const initialX = world.player.x,
     initialZ = world.player.z;
   // Open the island framing the plaza and first crossing. As the player
   // explores, the framing offset fades and the camera tracks their elevation.
   const startHeight = surface(world.player).height;
-  const aimHeight = map.terrain ? 1.6 : 0.82;
+  const aimHeight = largeMap && centralStart ? 2.1 : map.terrain ? 1.6 : 0.82;
   const target = new T.Vector3(
-    focus ? focus.x : map.terrain ? 1.1 : -0.55,
+    focus ? focus.x : largeMap ? initialX + (centralStart ? 2 : 0) : map.terrain ? 1.1 : -0.55,
     aimHeight + (focus ? surface(focus).height : startHeight),
-    focus ? focus.z : map.terrain ? -1.7 : -0.5,
+    focus ? focus.z : largeMap ? initialZ - (centralStart ? 4 : 2.6) : map.terrain ? -1.7 : -0.5,
   );
   const startTarget = target.clone(),
     desired = target.clone(),
     offset = map.terrain ? new T.Vector3(0, 8.6, 18.7) : new T.Vector3(0, 12.7, 21.6);
   const aim = () => {
+    if (largeMap) {
+      // Keep the shadow map at gameplay resolution as the player crosses acres.
+      sunLight.target.position.set(Math.round(target.x), 0, Math.round(target.z));
+      sunLight.position.copy(sunLight.target.position).add(sunOffset);
+    }
+    horizon?.update(target.z, world.player.z);
     camera.position.copy(target).add(offset);
     camera.lookAt(target);
   };
@@ -118,7 +135,7 @@ export async function mountPlay(root, { project, map, session: world, focusId, o
   const observer = new ResizeObserver(resize);
   observer.observe(root);
   resize();
-  const ui = hud(root, map, character?.name || ''),
+  const ui = hud(root, map, residents[0]?.character.name || ''),
     q = (s) => ui.querySelector(s);
   const bubble = q('.speak-prompt'),
     chat = q('.conversation'),
@@ -133,17 +150,30 @@ export async function mountPlay(root, { project, map, session: world, focusId, o
   }
   const areaNames = new Map(map.terrain?.features.map((f) => [f.id, f.name]));
   let inspectingFeature = focus && areaNames.has(focus.id);
-  const bed = world.placements.find((p) => p.id === world.resident?.targetId);
-  if (!resident) activity.hidden = true;
+  const bed = residents[0]?.bed;
+  if (!residents.length) activity.hidden = true;
   const keys = new Set(),
     events = new AbortController();
   const listen = (obj, type, fn) => obj.addEventListener(type, fn, { signal: events.signal });
+  const townMap =
+    largeMap || map.testStarts?.length
+      ? mountTownMap(root, ui, project, map, world, onStart, () => keys.clear())
+      : null;
   const speak = () => {
-    if (world.resident?.mode === 'talking') world.dismiss();
+    if (world.conversationResident) world.dismiss();
     else world.talk();
   };
   listen(window, 'keydown', (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (townMap?.dialog.open) {
+      if (!e.repeat && e.code === 'KeyM') townMap.dialog.close();
+      return;
+    }
+    if (!e.repeat && e.code === 'KeyM' && townMap) {
+      e.preventDefault();
+      townMap.show();
+      return;
+    }
     if (
       ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'].includes(e.code)
     ) {
@@ -160,7 +190,7 @@ export async function mountPlay(root, { project, map, session: world, focusId, o
       e.preventDefault();
       onRestart();
     }
-    if (e.code === 'Escape' && world.resident?.mode === 'talking') world.dismiss();
+    if (e.code === 'Escape' && world.conversationResident) world.dismiss();
   });
   listen(window, 'keyup', (e) => keys.delete(e.code));
   listen(window, 'blur', () => keys.clear());
@@ -178,7 +208,7 @@ export async function mountPlay(root, { project, map, session: world, focusId, o
   const ray = new T.Raycaster();
   listen(canvas, 'click', (e) => {
     canvas.focus({ preventScroll: true });
-    if (!resident || !world.canTalk()) return;
+    if (!world.canTalk()) return;
     const rect = canvas.getBoundingClientRect();
     ray.setFromCamera(
       {
@@ -187,7 +217,8 @@ export async function mountPlay(root, { project, map, session: world, focusId, o
       },
       camera,
     );
-    if (ray.intersectObject(resident, true).length) speak();
+    const hit = residents.find((v) => world.canTalk(v.state.id) && ray.intersectObject(v.model, true).length);
+    if (hit) world.talk(hit.state.id);
   });
   const gl = renderer.getContext(),
     info = gl.getExtension('WEBGL_debug_renderer_info');
@@ -199,8 +230,11 @@ export async function mountPlay(root, { project, map, session: world, focusId, o
     return { x: p.x, y: height, z: p.z, rotation: p.rotation, terrain: kind };
   };
   const snapshot = () => ({
+    mapId: map.id,
+    startId: startId || null,
     time: world.time,
     mode: world.resident?.mode,
+    residents: residents.map((v) => ({ id: v.state.id, mode: v.state.mode, ...pos(v.state) })),
     wet: !!bed?.wet,
     player: pos(world.player),
     resident: pos(world.resident),
@@ -235,7 +269,7 @@ export async function mountPlay(root, { project, map, session: world, focusId, o
       Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft'));
     input.z =
       Number(keys.has('KeyS') || keys.has('ArrowDown')) - Number(keys.has('KeyW') || keys.has('ArrowUp'));
-    const dt = Math.min(elapsed, 0.1);
+    const dt = townMap?.dialog.open ? 0 : Math.min(elapsed, 0.1);
     remainder += dt;
     while (remainder >= 1 / 60) {
       world.step(1 / 60, input);
@@ -252,28 +286,25 @@ export async function mountPlay(root, { project, map, session: world, focusId, o
       if (locationLabel.textContent !== label) locationLabel.textContent = label;
     }
     animateActor(player, world.player.moving ? 'walking' : 'idle', world.time);
-    const mode = world.resident?.mode,
-      talking = mode === 'talking';
-    if (resident) {
-      orient(resident, world.resident, surface(world.resident).height);
-      animateActor(resident, mode, world.time, world.resident.progress);
-      fixed.get(bed?.id)?.userData.setWet?.(bed?.wet);
-      drops.visible = mode === 'watering';
-      if (drops.visible) {
-        tool.localToWorld(tip.set(0.6, 0.56, 0.02));
-        const angle = resident.rotation.y;
-        for (let i = 0; i < 9; i++) {
-          const t = (world.time * 1.9 + i / 9) % 1;
-          dropMatrix.makeTranslation(
-            tip.x + Math.sin(angle) * t * 0.3 + Math.sin(i * 22) * 0.035,
-            Math.max(resident.position.y + 0.2, tip.y - 0.92 * t * t),
-            tip.z + Math.cos(angle) * t * 0.3 + Math.cos(i * 11) * 0.036,
-          );
-          drops.setMatrixAt(i, dropMatrix);
-        }
-        drops.instanceMatrix.needsUpdate = true;
-        drops.frustumCulled = false;
+    const candidate = world.talkCandidate();
+    let nearest,
+      nearestDistance = Infinity;
+    for (const view of residents) {
+      view.update();
+      fixed.get(view.bed?.id)?.userData.setWet?.(view.bed?.wet);
+      const distance = Math.hypot(view.state.x - world.player.x, view.state.z - world.player.z);
+      if (distance < nearestDistance) {
+        nearest = view;
+        nearestDistance = distance;
       }
+    }
+    const active = world.conversationResident || candidate;
+    const speaker = (active && residents.find((v) => v.state === active)) || nearest;
+    if (speaker) {
+      const { state, bed, character } = speaker;
+      const mode = state.mode,
+        talking = mode === 'talking';
+      activity.hidden = largeMap && !talking && nearestDistance > 13;
       const description = talking
         ? 'In conversation'
         : mode === 'watering'
@@ -285,8 +316,11 @@ export async function mountPlay(root, { project, map, session: world, focusId, o
               : mode === 'waiting'
                 ? 'Taking a break'
                 : 'In the plaza';
-      if (lastText !== description) {
-        lastText = description;
+      const signature = state.id + ':' + description;
+      if (lastText !== signature) {
+        lastText = signature;
+        activity.querySelector('strong').textContent = character.name;
+        chat.querySelector('strong').textContent = character.name;
         value.textContent = description;
         value.dataset.wet = String(!!bed?.wet);
         chat.hidden = !talking;
@@ -294,7 +328,7 @@ export async function mountPlay(root, { project, map, session: world, focusId, o
           ? 'That should keep them happy for the afternoon.'
           : "I'm just taking some water over to the flowers.";
       }
-      bubble.hidden = !world.canTalk();
+      bubble.hidden = !candidate;
     }
     const dx = world.player.x - initialX,
       dz = world.player.z - initialZ;
@@ -314,8 +348,8 @@ export async function mountPlay(root, { project, map, session: world, focusId, o
     target.lerp(desired, 1 - Math.exp(-dt * 3.8));
     aim();
     camera.updateMatrixWorld();
-    if (!bubble.hidden && resident) {
-      tagPos.set(world.resident.x, resident.position.y + 2.26, world.resident.z).project(camera);
+    if (!bubble.hidden && candidate) {
+      tagPos.set(candidate.x, candidate.y + 2.26, candidate.z).project(camera);
       bubble.style.left = (tagPos.x * 0.5 + 0.5) * width + 'px';
       bubble.style.top = (-tagPos.y * 0.5 + 0.5) * height + 'px';
     }
@@ -348,9 +382,11 @@ export async function mountPlay(root, { project, map, session: world, focusId, o
     events.abort();
     observer.disconnect();
     if (scene.background?.isTexture) scene.background.dispose();
+    horizon?.dispose();
     disposeTree(scene);
     renderer.dispose();
     renderer.forceContextLoss();
+    townMap?.dialog.remove();
     ui.remove();
     canvas.remove();
     if (window.__playStats === canvas.__metrics) delete window.__playStats;

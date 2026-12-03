@@ -1,10 +1,10 @@
-import { surfaceAt } from '../content/terrain.js';
+import { BODY_RADIUS, surfaceAt } from '../content/terrain.js';
 import { terrainNavigation } from './terrain-navigation.js';
 
 // Distances are metres. Positive headings turn +Z toward +X.
 export const TALK_RANGE = 1.65;
 export const WATER_RANGE = 0.85;
-export const BODY_RADIUS = 0.32;
+export { BODY_RADIUS };
 export const distance = (a, b) => Math.hypot(b.x - a.x, b.z - a.z);
 export const heading = (a, b) => (Math.atan2(b.x - a.x, b.z - a.z) * 180) / Math.PI;
 
@@ -23,6 +23,13 @@ export function edgeDistance(point, box) {
 
 // Clip the segment against each axis of a box expanded by the actor's clearance.
 function intersects(start, end, box, clearance = BODY_RADIUS) {
+  if (
+    Math.min(start.x, end.x) > box.maxX ||
+    Math.max(start.x, end.x) < box.minX ||
+    Math.min(start.z, end.z) > box.maxZ ||
+    Math.max(start.z, end.z) < box.minZ
+  )
+    return false;
   const a = local(start, box),
     b = local(end, box);
   let from = 0,
@@ -56,6 +63,18 @@ export function createNavigation(map, assets) {
     Math.abs(p.x) <= map.width / 2 - BODY_RADIUS && Math.abs(p.z) <= map.depth / 2 - BODY_RADIUS;
   const terrain = terrainNavigation(map, BODY_RADIUS + 0.04);
   const obstacles = [...boxes, ...terrain.waterBoxes];
+  // Reject most town objects in world coordinates before clipping a segment
+  // in each object's frame. Include the rotated actor clearance on both axes.
+  for (const box of obstacles) {
+    const c = Math.abs(box.cos),
+      s = Math.abs(box.sin);
+    const halfX = c * (box.hx + BODY_RADIUS) + s * (box.hz + BODY_RADIUS);
+    const halfZ = s * (box.hx + BODY_RADIUS) + c * (box.hz + BODY_RADIUS);
+    box.minX = box.x - halfX;
+    box.maxX = box.x + halfX;
+    box.minZ = box.z - halfZ;
+    box.maxZ = box.z + halfZ;
+  }
   const clear = (a, b) =>
     insideMap(b) && !obstacles.some((box) => intersects(a, b, box)) && terrain.continuous(a, b);
   const terrainConnected = (a, b) =>
@@ -72,17 +91,23 @@ export function createNavigation(map, assets) {
     if (!terrainConnected(point, nearest)) return Infinity;
     return Math.hypot(point.x - nearest.x, point.z - nearest.z, heightAt(point) - heightAt(box));
   }
-  const corners = obstacles.flatMap((box) => {
-    const points = [];
-    for (const i of [-1, 1])
-      for (const j of [-1, 1])
-        points.push(global(i * (box.hx + BODY_RADIUS + 0.04), j * (box.hz + BODY_RADIUS + 0.04), box));
-    return points.filter((p) => clear(p, p));
-  });
+  let corners;
+  function obstacleCorners() {
+    if (corners) return corners;
+    const points = [...terrain.waypoints];
+    for (const box of obstacles) {
+      for (const i of [-1, 1]) {
+        for (const j of [-1, 1]) {
+          points.push(global(i * (box.hx + BODY_RADIUS + 0.04), j * (box.hz + BODY_RADIUS + 0.04), box));
+        }
+      }
+    }
+    corners = points.filter((p) => clear(p, p));
+    return corners;
+  }
 
-  corners.push(...terrain.waypoints.filter((p) => clear(p, p)));
-
-  // Shortest path through visible obstacle corners to any accessible bed edge.
+  // Prefer a clear approach to the bed. Search around obstacles only when
+  // every reachable edge needs a detour.
   function route(start, target) {
     const goals = [];
     for (const i of [-1, 1])
@@ -90,21 +115,32 @@ export function createNavigation(map, assets) {
         goals.push(global(i * (target.hx + 0.53), target.hz * k, target));
         goals.push(global(target.hx * k, i * (target.hz + 0.53), target));
       }
-    const nodes = [
-      start,
-      ...corners,
-      ...goals.filter((p) => clear(p, p) && targetDistance(p, target) <= WATER_RANGE),
-    ];
-    const cost = nodes.map(() => Infinity),
-      previous = [],
-      visited = new Set();
+    const approaches = goals
+      .filter((p) => clear(p, p) && targetDistance(p, target) <= WATER_RANGE)
+      .sort((a, b) => distance(start, a) - distance(start, b));
+    if (!approaches.length) return null;
+    const direct = approaches.find((p) => clear(start, p));
+    if (direct) return [direct];
+
+    const turns = obstacleCorners();
+    const nodes = [start, ...turns, ...approaches];
+    const cost = nodes.map(() => Infinity);
+    const remaining = nodes.map((p) => Math.min(...approaches.map((goal) => distance(p, goal))));
+    const previous = [];
+    const visited = new Set();
     cost[0] = 0;
     while (visited.size < nodes.length) {
       let next = -1;
-      for (let i = 0; i < nodes.length; i++)
-        if (!visited.has(i) && cost[i] < (next < 0 ? Infinity : cost[next])) next = i;
+      let best = Infinity;
+      for (let i = 0; i < nodes.length; i++) {
+        const estimate = cost[i] + remaining[i];
+        if (!visited.has(i) && estimate < best) {
+          next = i;
+          best = estimate;
+        }
+      }
       if (next < 0) return null;
-      if (next > corners.length) {
+      if (next > turns.length) {
         const path = [];
         for (let i = next; i !== 0; i = previous[i]) path.unshift(nodes[i]);
         return path;

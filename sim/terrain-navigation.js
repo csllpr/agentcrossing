@@ -1,46 +1,12 @@
-import { surfaceAt } from '../content/terrain.js';
-
-const bounds = (f) => ({
-  x0: f.x - f.width / 2,
-  x1: f.x + f.width / 2,
-  z0: f.z - f.depth / 2,
-  z1: f.z + f.depth / 2,
-});
-
-// Subtract the deck footprint before expanding water obstacles for an actor's
-// body. This leaves the entrance to a flush, bank-to-bank bridge open.
-function subtract(rect, deck) {
-  const left = Math.max(rect.x0, deck.x0),
-    right = Math.min(rect.x1, deck.x1);
-  const top = Math.max(rect.z0, deck.z0),
-    bottom = Math.min(rect.z1, deck.z1);
-  if (left >= right || top >= bottom) return [rect];
-  return [
-    { ...rect, x1: left },
-    { ...rect, x0: right },
-    { x0: left, x1: right, z0: rect.z0, z1: top },
-    { x0: left, x1: right, z0: bottom, z1: rect.z1 },
-  ].filter((r) => r.x1 > r.x0 && r.z1 > r.z0);
-}
+import { featureBounds, openWaterBoxes, surfaceAt } from '../content/terrain.js';
 
 export function terrainNavigation(map, clearance) {
   const features = map.terrain?.features || [];
-  const decks = features.filter((f) => f.kind === 'bridge').map(bounds);
-  let channels = features.filter((f) => f.kind === 'river').map(bounds);
-  for (const deck of decks) channels = channels.flatMap((channel) => subtract(channel, deck));
-  const waterBoxes = channels.map((r) => ({
-    x: (r.x0 + r.x1) / 2,
-    z: (r.z0 + r.z1) / 2,
-    hx: (r.x1 - r.x0) / 2,
-    hz: (r.z1 - r.z0) / 2,
-    cos: 1,
-    sin: 0,
-  }));
-
+  const waterBoxes = openWaterBoxes(features);
   const relief = features.filter((f) => f.kind === 'height' || f.kind === 'slope');
   const cuts = { x: new Set(), z: new Set() };
   for (const f of [...relief, ...features.filter((f) => f.kind === 'bridge')]) {
-    const r = bounds(f);
+    const r = featureBounds(f);
     cuts.x.add(r.x0).add(r.x1);
     cuts.z.add(r.z0).add(r.z1);
   }
@@ -83,7 +49,7 @@ export function terrainNavigation(map, clearance) {
 
   const waypoints = [];
   for (const f of relief) {
-    const r = bounds(f);
+    const r = featureBounds(f);
     for (const x of [r.x0 - clearance, r.x1 + clearance])
       for (const z of [r.z0 - clearance, r.z1 + clearance]) waypoints.push({ x, z });
     if (f.kind === 'slope') {

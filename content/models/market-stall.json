@@ -1,0 +1,8 @@
+{
+  "model": "marketStall",
+  "wood": "#ac7851",
+  "edge": "#d5a675",
+  "canvas": "#f9e5be",
+  "stripe": "#d67e69",
+  "produce": ["#ed9d50", "#96ac63", "#cb6355"]
+}

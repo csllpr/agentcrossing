@@ -24,14 +24,18 @@ test('a freshly opened store recovers map and character edits with stable links'
   project.characters[0].name = 'Kit';
   map.placements.find((p) => p.id === spawn.targetId).x = 3.9;
   spawn.z = 2.2;
-  const originalTrees = usages(project, 'tree').map((ref) => ref.placementId);
+  const originalTrees = usages(project, 'tree')
+    .filter((ref) => ref.mapId === map.id)
+    .map((ref) => ref.placementId);
   map.placements.push({ id: 'tree-02', assetId: 'tree', x: -8, z: 5, rotation: 45 });
   await store.save(project, revision);
   const reloaded = (await projectStore(file, root).load()).project;
   assert.deepEqual(reloaded, project);
   assert.equal(reloaded.characters.find((c) => c.id === spawn.characterId).name, 'Kit');
   assert.deepEqual(
-    usages(reloaded, 'tree').map((r) => r.placementId),
+    usages(reloaded, 'tree')
+      .filter((r) => r.mapId === map.id)
+      .map((r) => r.placementId),
     [...originalTrees, 'tree-02'],
   );
   assert.equal(usages(reloaded, 'robin')[0].placementId, spawn.id);
@@ -39,7 +43,7 @@ test('a freshly opened store recovers map and character edits with stable links'
   const reloadedMap = reloaded.maps[0];
   reloadedMap.spawns[0].targetId = 'tree';
   reloadedMap.placements.find((p) => p.id === 'bed-01').id = 'tree';
-  assert.equal(usages(reloaded, 'tree').length, originalTrees.length + 1);
+  assert.equal(usages(reloaded, 'tree').filter((r) => r.mapId === map.id).length, originalTrees.length + 1);
   assert.equal(usages(reloaded, 'tree', reloadedMap.id)[0].placementId, spawn.id);
 });
 

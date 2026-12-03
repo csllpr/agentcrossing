@@ -1,4 +1,4 @@
-import { validateTerrain } from './terrain.js';
+import { BODY_RADIUS, validateTerrain } from './terrain.js';
 
 // All project references are stable IDs. Array order is purely presentational.
 export const controllerIds = ['gardening', 'wait-after-talk'];
@@ -7,6 +7,10 @@ const identifier = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
 const nonEmpty = (value) => typeof value === 'string' && value.trim().length > 0;
 const positive = (value) => Number.isFinite(value) && value > 0;
 const list = (value) => (Array.isArray(value) ? value : []);
+
+export function defaultMap(project) {
+  return project.maps.find((map) => map.id === project.defaultMapId) || project.maps[0];
+}
 
 export function validateProject(project) {
   const issues = [];
@@ -26,6 +30,8 @@ export function validateProject(project) {
     });
   }
   const [maps, characters, assets] = lists.map((key) => records(key, project?.[key], globalIds));
+  if (project?.defaultMapId !== undefined && !maps.some((m) => m.id === project.defaultMapId))
+    report('project', 'Unknown default map ' + project.defaultMapId + '.');
   if (!maps.length) report('maps', 'At least one map is required.');
   const knownAssets = new Set(assets.map((a) => a.id));
   const knownCharacters = new Set(characters.map((c) => c.id));
@@ -53,7 +59,27 @@ export function validateProject(project) {
     const localIds = new Set();
     const placements = records(m.id + '.placements', m.placements, localIds);
     const spawns = records(m.id + '.spawns', m.spawns, localIds);
+    const starts = m.testStarts === undefined ? [] : records(m.id + '.testStarts', m.testStarts, localIds);
     validateTerrain(m, report, localIds);
+    for (const start of starts) {
+      const owner = m.id + '/' + start.id;
+      transform(owner, start);
+      if (!nonEmpty(start.name)) report(owner, 'Test start needs a name.');
+      if (Math.abs(start.x) > m.width / 2 - BODY_RADIUS || Math.abs(start.z) > m.depth / 2 - BODY_RADIUS)
+        report(owner, 'Leave space for the player inside the map boundary.');
+      for (const placement of placements) {
+        const footprint = assets.find((a) => a.id === placement.assetId)?.footprint;
+        if (!Array.isArray(footprint)) continue;
+        const a = (placement.rotation * Math.PI) / 180,
+          dx = start.x - placement.x,
+          dz = start.z - placement.z;
+        if (
+          Math.abs(dx * Math.cos(a) - dz * Math.sin(a)) <= footprint[0] / 2 + BODY_RADIUS &&
+          Math.abs(dx * Math.sin(a) + dz * Math.cos(a)) <= footprint[1] / 2 + BODY_RADIUS
+        )
+          report(owner, 'Start is obstructed by ' + placement.id + '.');
+      }
+    }
     function transform(owner, r) {
       if (![r?.x, r?.z, r?.rotation].every(Number.isFinite))
         report(owner, 'Transform needs finite x, z and rotation.');
@@ -86,7 +112,7 @@ export function validateProject(project) {
 export function usages(project, id, mapId) {
   const results = [];
   if (mapId !== undefined) {
-    const map = project.maps.find(record => record.id === mapId);
+    const map = project.maps.find((record) => record.id === mapId);
     for (const spawn of map?.spawns || []) {
       if (spawn.targetId === id)
         results.push({ kind: 'target', mapId, placementId: spawn.id, label: map.name + ' / ' + spawn.id });
