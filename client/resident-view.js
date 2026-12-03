@@ -18,7 +18,7 @@ export async function residentView(state, project, world) {
 }
 
 export async function wateringView(state, model, project, world) {
-  const asset = project.assets.find(a => a.id === 'watering-can');
+  const asset = project.assets.find((a) => a.id === 'watering-can');
   const tool = asset ? await createModel(asset) : new T.Group();
   (model.userData.grip || model).add(tool);
   const drops = new T.InstancedMesh(
@@ -30,7 +30,8 @@ export async function wateringView(state, model, project, world) {
   const tip = new T.Vector3(),
     matrix = new T.Matrix4();
   function update() {
-    tool.visible = (world.living ? world.living.equipped(state)?.definitionId : state.toolAssetId) === 'watering-can';
+    tool.visible =
+      (world.living ? world.living.equipped(state)?.definitionId : state.toolAssetId) === 'watering-can';
     drops.visible = state.mode === 'watering';
     if (!drops.visible) return;
     tool.localToWorld(tip.set(0.6, 0.56, 0.02));

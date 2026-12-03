@@ -138,6 +138,7 @@ function createSky(scene) {
   scene.add(mesh);
   return {
     uniforms,
+    mesh,
     dispose() {
       scene.remove(mesh);
       geometry.dispose();
@@ -158,7 +159,11 @@ export function createDaylight(scene, sunLight) {
   const moonEast = new T.Vector3(0.98, 0, 0.2).normalize();
   const midnight = new T.Vector3(0.16, 0.26, -0.98).normalize();
   let last = NaN;
-  function update(minutes, firstPerson) {
+  function update(minutes, firstPerson, indoors = false) {
+    if (sky.mesh.visible === indoors) {
+      sky.mesh.visible = !indoors;
+      scene.background.set(indoors ? '#dfddce' : '#bfdfda');
+    }
     uniforms.firstPerson.value = firstPerson;
     // At real-time speed a game-second is already a sub-pixel shift in the sky.
     const second = Math.floor(minutes * 60);

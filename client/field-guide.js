@@ -12,10 +12,13 @@ const button = (text, click) => {
   b.onclick = click;
   return b;
 };
-const words = id => String(id || '').replaceAll('-', ' ');
+const words = (id) => String(id || '').replaceAll('-', ' ');
 function bearing(from, to) {
-  const dx = to.x - from.x, dz = to.z - from.z;
-  const direction = ['N','NE','E','SE','S','SW','W','NW'][(Math.round(Math.atan2(dx, -dz) / (Math.PI / 4)) + 8) % 8];
+  const dx = to.x - from.x,
+    dz = to.z - from.z;
+  const direction = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][
+    (Math.round(Math.atan2(dx, -dz) / (Math.PI / 4)) + 8) % 8
+  ];
   return Math.round(Math.hypot(dx, dz)) + ' m ' + direction;
 }
 export function mountFieldGuide(root, ui, world, project, clearInput, saveQuit) {
@@ -25,7 +28,9 @@ export function mountFieldGuide(root, ui, world, project, clearInput, saveQuit) 
   const heading = el('h2', 'Town notebook');
   const close = button('Close', () => dialog.close());
   head.append(heading, close);
-  const nav = el('nav'), body = el('section'), note = el('p', '', 'guide-feedback');
+  const nav = el('nav'),
+    body = el('section'),
+    note = el('p', '', 'guide-feedback');
   note.setAttribute('role', 'status');
   dialog.append(head, nav, body, note);
   const toggle = button('Notebook', () => show());
@@ -35,42 +40,79 @@ export function mountFieldGuide(root, ui, world, project, clearInput, saveQuit) 
   toast.hidden = true;
   const pin = el('div', '', 'destination-pin');
   pin.hidden = true;
-  ui.append(toggle, toast, pin);
-  let actor = world.player, tab = 'Actions', tracking, timer, busy = false;
-  const displayName = a => a === world.player ? 'You' : project.characters.find(c => c.id === a.characterId)?.name || a.id;
+  const quick = button('', () => useNearby());
+  quick.className = 'nearby-action';
+  quick.hidden = true;
+  ui.append(toggle, toast, pin, quick);
+  let nearby,
+    nextScan = 0;
+  let actor = world.player,
+    tab = 'Actions',
+    tracking,
+    timer,
+    busy = false;
+  const displayName = (a) =>
+    a === world.player ? 'You' : project.characters.find((c) => c.id === a.characterId)?.name || a.id;
   function notify(text) {
     clearTimeout(timer);
     toast.textContent = text;
     toast.hidden = false;
-    timer = setTimeout(() => { toast.hidden = true; }, 4500);
+    timer = setTimeout(() => {
+      toast.hidden = true;
+    }, 4500);
   }
   const allTargets = () => {
     const fixtures = [...(world.living?.targets(actor) ?? []), ...(world.town?.targets?.(actor) ?? [])];
-    const placed = actor.location && actor.location !== 'outdoors' ? [] : world.placements.map(p => ({
-      ...p, name: project.assets.find(a => a.id === p.assetId)?.name || p.id,
-    }));
-    return [...new Map([...placed, ...fixtures].map(p => [p.id, p])).values()];
+    const placed =
+      actor.location && actor.location !== 'outdoors'
+        ? []
+        : world.placements.map((p) => ({
+            ...p,
+            name: project.assets.find((a) => a.id === p.assetId)?.name || p.id,
+          }));
+    return [...new Map([...placed, ...fixtures].map((p) => [p.id, p])).values()];
   };
-  const targetsByDistance = () => allTargets().sort((a,b) =>
-    Math.hypot(actor.x - a.x, actor.z - a.z) - Math.hypot(actor.x - b.x, actor.z - b.z));
+  const targetsByDistance = () =>
+    allTargets().sort(
+      (a, b) => Math.hypot(actor.x - a.x, actor.z - a.z) - Math.hypot(actor.x - b.x, actor.z - b.z),
+    );
   function refresh() {
-    nav.replaceChildren(); body.replaceChildren(); note.textContent = '';
+    nav.replaceChildren();
+    body.replaceChildren();
+    note.textContent = '';
     for (const page of ['Actions', 'Pockets', 'Places', 'Journal']) {
-      const b = button(page, () => { tab = page; refresh(); });
+      const b = button(page, () => {
+        tab = page;
+        refresh();
+      });
       b.setAttribute('aria-pressed', String(tab === page));
       nav.append(b);
     }
     const account = world.living?.account(actor);
     const catalog = world.living?.state.items || {};
-    const itemName = id => catalog[id]?.name ?? words(id);
+    const itemName = (id) => catalog[id]?.name ?? words(id);
     if (tab === 'Places') {
-      body.append(el('p','Choose a destination to walk there. Move with the keyboard to stop.'));
+      const search = el('input');
+      search.type = 'search';
+      search.placeholder = 'Find a destination';
+      search.setAttribute('aria-label', 'Find a destination');
+      search.oninput = () => {
+        for (const row of body.querySelectorAll('[data-destination]'))
+          row.hidden = !row.textContent.toLowerCase().includes(search.value.toLowerCase());
+      };
+      body.append(search, el('p', 'Choose a destination to walk there. Move with the keyboard to stop.'));
       for (const target of targetsByDistance()) {
         const row = button((target.name || words(target.id)) + ' · ' + bearing(actor, target), () => {
           const action = { type: 'walk', targetId: target.id };
-          const result = actor === world.player ? world.request(actor.id,action) : world.inviteAction(actor.id,action);
-          if (!result.ok) { note.textContent = result.reason; return; }
-          tracking = target; dialog.close(); update();
+          const result =
+            actor === world.player ? world.request(actor.id, action) : world.inviteAction(actor.id, action);
+          if (!result.ok) {
+            note.textContent = result.reason;
+            return;
+          }
+          tracking = target;
+          dialog.close();
+          update();
         });
         row.title = 'Walk here';
         row.dataset.destination = target.id;
@@ -80,46 +122,82 @@ export function mountFieldGuide(root, ui, world, project, clearInput, saveQuit) 
     }
     if (tab === 'Journal') {
       body.append(el('h3', 'Day ' + world.day + ' · ' + formatTime(world.clock.minutes)));
-      const entries = [...(account?.journal ?? [])].map(x => itemName(x));
+      const entries = [...(account?.journal ?? [])].map((x) => itemName(x));
       body.append(el('p', entries.length ? entries.join(' · ') : 'Your first find will appear here.'));
-      for (const f of world.living?.state.favours ?? []) body.append(el('p', words(f.item) + ' · ' + f.status));
-      for (const m of account?.mail || []) body.append(el('p', m.text || m.message || m.subject || words(m.item)));
+      for (const [id, score] of Object.entries(account?.relationships ?? {}))
+        body.append(
+          el('p', (world.actor(id) ? displayName(world.actor(id)) : id) + ' · Friendship ' + score),
+        );
+      for (const f of world.living?.state.favours ?? [])
+        body.append(el('p', words(f.item) + ' · ' + f.status));
+      for (const m of account?.mail || [])
+        body.append(el('p', m.body || m.text || m.message || m.subject || words(m.item)));
       return;
     }
     if (tab === 'Pockets') {
-      body.append(el('h3', displayName(actor) + ' · ' + (account?.balance ?? 0) + ' coins'),
-        el('p', 'Energy ' + (account?.energy ?? 0)));
+      body.append(
+        el('h3', displayName(actor) + ' · ' + (account?.balance ?? 0) + ' coins'),
+        el('p', 'Energy ' + (account?.energy ?? 0)),
+      );
       for (const item of account?.pockets || []) {
         const id = item.definitionId;
-        body.append(el('div', (catalog[id]?.icon || '•') + '  ' + itemName(id) + ' ×' + item.count +
-          (item.durability == null ? '' : ' · ' + item.durability + ' uses') +
-          (account.held === item.id ? ' · Equipped' : ''), 'pocket-row'));
+        body.append(
+          el(
+            'div',
+            (catalog[id]?.icon || '•') +
+              '  ' +
+              itemName(id) +
+              ' ×' +
+              item.count +
+              (item.durability == null ? '' : ' · ' + item.durability + ' uses') +
+              (account.held === item.id ? ' · Equipped' : ''),
+            'pocket-row',
+          ),
+        );
       }
       return;
     }
     const label = el('label', 'Choose who acts ');
-    const actors = [world.player, ...world.residents.filter(r => world.canTalk(r.id))];
+    const actors = [world.player, ...world.residents.filter((r) => world.canTalk(r.id))];
     if (!actors.includes(actor)) actor = world.player;
     const selector = el('select');
-    for (const person of actors) selector.add(new Option(displayName(person), person.id, false, actor === person));
-    selector.onchange = () => { actor = actors.find(a => a.id === selector.value); refresh(); };
-    label.append(selector); body.append(label);
-    const targets = new Map(allTargets().map(t => [t.id, t.name || words(t.id)]));
+    for (const person of actors)
+      selector.add(new Option(displayName(person), person.id, false, actor === person));
+    selector.onchange = () => {
+      actor = actors.find((a) => a.id === selector.value);
+      refresh();
+    };
+    label.append(selector);
+    body.append(label);
+    const targets = new Map(allTargets().map((t) => [t.id, t.name || words(t.id)]));
     const groups = new Map();
     for (const action of world.actions(actor.id)) {
       const key = action.targetId || actor.id;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(action);
     }
-    const ordered = [...groups].sort(([a],[b]) => Number(a === 'life:pockets') - Number(b === 'life:pockets'));
+    const ordered = [...groups].sort(
+      ([a], [b]) => Number(a === 'life:pockets') - Number(b === 'life:pockets'),
+    );
     for (const [id, actions] of ordered) {
       const group = el('div', undefined, 'guide-actions');
-      group.append(el('h3', targets.get(id) || (id === 'life:pockets' ? 'Pockets' : null) || (id === actor.id ? 'Personal actions' : words(id))));
+      group.append(
+        el(
+          'h3',
+          targets.get(id) ||
+            (id === 'life:pockets' ? 'Pockets' : null) ||
+            (id === actor.id ? 'Personal actions' : words(id)),
+        ),
+      );
       for (const action of actions) {
         const b = button(action.label || words(action.type), () => {
-          const result = actor === world.player ? world.request(actor.id, action) : world.inviteAction(actor.id, action);
+          const result =
+            actor === world.player ? world.request(actor.id, action) : world.inviteAction(actor.id, action);
           const reason = result?.reason ?? actor.lastOutcome?.reason ?? action.label;
-          if (result === false || result?.ok === false) { note.textContent = reason; return; }
+          if (result === false || result?.ok === false) {
+            note.textContent = reason;
+            return;
+          }
           dialog.close();
           notify(displayName(actor) + ' · ' + reason);
         });
@@ -131,26 +209,105 @@ export function mountFieldGuide(root, ui, world, project, clearInput, saveQuit) 
     }
     if (!groups.size) body.append(el('p', 'Walk closer to a town fixture or open Places to find one.'));
   }
+  function useNearby() {
+    if (!nearby || dialog.open || busy) return;
+    const result = world.request(world.player.id, nearby);
+    notify(result.reason);
+    nextScan = 0;
+  }
+  function scanNearby() {
+    if (world.time < nextScan) return;
+    nextScan = world.time + 0.25;
+    const actions = world.actions(world.player.id);
+    // Keep time-sensitive inputs immediately available while the town is running.
+    const priorities = [
+      'reel',
+      'hook',
+      'catch',
+      'surface',
+      'pickup',
+      'water',
+      'enter',
+      'exit',
+      'sit',
+      'stand',
+      'get-up',
+      'harvest',
+      'pick',
+      'shake',
+      'read',
+      'browse',
+      'display',
+      'notice',
+      'cast',
+      'swing',
+      'beachcomb',
+    ];
+    nearby = priorities.map((type) => actions.find((a) => a.type === type)).find(Boolean);
+    quick.hidden = !nearby;
+    if (nearby) {
+      const caption = 'X · ' + nearby.label;
+      if (quick.textContent !== caption) quick.textContent = caption;
+    }
+  }
   function update() {
+    scanNearby();
+    const favour = world.living?.state.favours.find(
+      (f) => f.courier === world.player.id && f.status === 'offered',
+    );
+    if (favour && toggle.dataset.favour !== favour.id) {
+      toggle.dataset.favour = favour.id;
+      const resident = world.actor(favour.requester);
+      notify(
+        (resident ? displayName(resident) : 'A neighbour') +
+          ' is asking for an apple. Open the notebook to answer.',
+      );
+    }
     pin.hidden = !tracking;
-    if (world.player.mode !== 'walking' && tracking) { tracking = null; pin.hidden = true; }
-    if (tracking) pin.textContent = (tracking.name || words(tracking.id)) + ' · ' + bearing(world.player, tracking);
+    if (world.player.mode !== 'walking' && tracking) {
+      tracking = null;
+      pin.hidden = true;
+    }
+    if (tracking)
+      pin.textContent = (tracking.name || words(tracking.id)) + ' · ' + bearing(world.player, tracking);
   }
   function show() {
     if (dialog.open || busy) return;
-    clearInput(); actor = world.player; tab = 'Actions';
-    refresh(); dialog.showModal();
+    clearInput();
+    actor = world.player;
+    tab = 'Actions';
+    refresh();
+    dialog.showModal();
   }
   root.append(dialog);
   if (saveQuit) {
     const save = button('Save & Quit', async () => {
       if (busy) return;
-      clearInput(); busy = true; save.disabled = true;
-      try { await saveQuit(); }
-      catch (error) { notify(error.message); }
-      finally { busy = false; save.disabled = false; }
+      clearInput();
+      busy = true;
+      save.disabled = true;
+      try {
+        await saveQuit();
+      } catch (error) {
+        notify(error.message);
+      } finally {
+        busy = false;
+        save.disabled = false;
+      }
     });
     ui.querySelector('.hud-actions').append(save);
   }
-  return { dialog, show, update, get saving() { return busy; }, dispose() { clearTimeout(timer); dialog.remove(); } };
+  return {
+    dialog,
+    show,
+    update,
+    useNearby,
+    get saving() {
+      return busy;
+    },
+    dispose() {
+      clearTimeout(timer);
+      dialog.remove();
+    },
+  };
 }

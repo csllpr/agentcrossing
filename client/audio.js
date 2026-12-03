@@ -52,7 +52,9 @@ export function createPlayAudio(initialVolume) {
   let context, master, sounds, resuming;
   let disposed = false,
     nextStep = 0,
-    nextPour = 0;
+    nextPour = 0,
+    nextMusic = 0,
+    previousOutcome;
   const voices = new Map();
 
   function unlock() {
@@ -147,10 +149,42 @@ export function createPlayAudio(initialVolume) {
       play('step', deck ? sounds.wood : sounds.dirt, 0.8, 0.95 + Math.random() * 0.1);
       nextStep = time + 0.36;
     }
+    const green = world.living?.state.green;
+    const nearbyMusic = green?.members.some((id) => {
+      const actor = world.actor(id);
+      return actor?.location === player.location && Math.hypot(actor.x - player.x, actor.z - player.z) < 6;
+    });
+    if (nearbyMusic && ['music', 'sing'].includes(green.activity) && time >= nextMusic) {
+      const pitches = [1, 1.25, 1.5, 1.125];
+      play('music', sounds.preview, 0.55, pitches[Math.floor(time / 0.8) % pitches.length]);
+      nextMusic = time + 0.8;
+    }
+    const outcome = player.lastOutcome;
+    if (outcome && outcome !== previousOutcome) {
+      previousOutcome = outcome;
+      if (outcome.status === 'completed') {
+        if (['chop', 'dig', 'strike', 'swing'].includes(outcome.action)) play('work', sounds.wood, 1.1, 0.77);
+        else if (
+          [
+            'pickup',
+            'reel',
+            'catch',
+            'donate',
+            'craft',
+            'cook',
+            'buy',
+            'deliver',
+            'collect',
+            'claim-reward',
+          ].includes(outcome.action)
+        )
+          play('result', sounds.preview, 0.55, 1.1);
+      }
+    }
     if (time < nextPour) return;
-    let distance = 8;
+    let distance = player.mode === 'watering' ? 0 : 8;
     for (const resident of residents) {
-      if (resident.mode === 'watering')
+      if (resident.mode === 'watering' && resident.location === player.location)
         distance = Math.min(
           distance,
           Math.hypot(resident.x - player.x, resident.y - player.y, resident.z - player.z),

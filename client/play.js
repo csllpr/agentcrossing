@@ -1,3 +1,5 @@
+import { createLivingView } from './living-models.js';
+import { createTownLifeView } from './town-life-view.js';
 import { formatTime } from '../sim/day-clock.js';
 import { createDaylight } from './daylight.js';
 import { buildingTime } from './building-clock.js';
@@ -55,7 +57,8 @@ export async function mountPlay(
   let preferences = readSettings();
   let townMap, settingsMenu, guide;
   if (persistent) preferences = { ...preferences, timeScale: world.clock.scale };
-  const modalOpen = () => Boolean(townMap?.dialog.open || settingsMenu?.dialog.open || guide?.dialog.open || guide?.saving);
+  const modalOpen = () =>
+    Boolean(townMap?.dialog.open || settingsMenu?.dialog.open || guide?.dialog.open || guide?.saving);
   const asset = (id) => project.assets.find((a) => a.id === id);
   // Share geometry for repeated buildings and trees within this scene. Each
   // animated model and each bed keeps its own joints and wetness display.
@@ -83,7 +86,9 @@ export async function mountPlay(
   let camera = townCamera;
   canvas.tabIndex = 0;
   canvas.setAttribute('aria-label', 'Playable ' + map.name);
-  const updateLandscape = landscape(scene, map, project.assets);
+  // Civic additions are rendered from the saved town by townView, including on Continue.
+  const baseMap = project.maps.find((record) => record.id === map.id);
+  const updateLandscape = landscape(scene, baseMap, project.assets);
   const surface = (p) => surfaceAt(map, p.x, p.z);
   const sunLight = lighting(scene);
   scene.add(sunLight.target);
@@ -101,11 +106,16 @@ export async function mountPlay(
   const playerWater = await wateringView(world.player, player, project, world);
   scene.add(player, playerWater.drops);
   for (const view of residents) scene.add(view.model, view.drops);
+  const livingView = createLivingView(world);
+  scene.add(livingView.group);
+  livingView.bindActor(world.player, player);
+  for (const view of residents) livingView.bindActor(view.state, view.model);
   let mounted = true;
-  const offResident = world.onResident?.(async state => {
+  const offResident = world.onResident?.(async (state) => {
     const view = await residentView(state, project, world);
     if (mounted) {
       residents.push(view);
+      livingView.bindActor(state, view.model);
       scene.add(view.model, view.drops);
     } else {
       disposeTree(view.model);
@@ -119,6 +129,7 @@ export async function mountPlay(
   const horizon = townHorizon(scene, fixed, [player, ...residents.map((v) => v.model)], map);
   const daylight = createDaylight(scene, sunLight);
   const updateBuildings = buildingTime(scene);
+  const townView = createTownLifeView(scene, world, { player, residents, fixed });
   const forward = new T.Vector3(0, 0, -1);
   // Backstage can ask to inspect a placement on the other side of town.
   // Show that framing first, then resume the preferred lens on movement.
@@ -144,7 +155,11 @@ export async function mountPlay(
     if (largeMap) {
       sunLight.target.position.set(Math.round(centre.x), 0, Math.round(centre.z));
     }
-    const lightOffset = daylight.update(world.clock.minutes, atEyeLevel);
+    const lightOffset = daylight.update(
+      world.clock.minutes,
+      atEyeLevel,
+      world.player.location?.startsWith('room:'),
+    );
     sunLight.position.copy(sunLight.target.position).add(lightOffset);
     updateBuildings(world.clock.minutes, daylight.nightAmount);
     if (atEyeLevel) firstPerson.update();
@@ -204,9 +219,11 @@ export async function mountPlay(
     firstPerson.cancelDrag();
   }
   const help = q('.world-help');
+  if (persistent) help.lastElementChild.innerHTML = '<kbd>F</kbd> Notebook';
   const townHelp = help.innerHTML;
   function applyPreferences(next, changedKey) {
-    if (changedKey === 'timeOfDay' || changedKey === 'defaults' || (!persistent && changedKey === 'initial')) world.clock.setTime(next.timeOfDay);
+    if (changedKey === 'timeOfDay' || changedKey === 'defaults' || (!persistent && changedKey === 'initial'))
+      world.clock.setTime(next.timeOfDay);
     world.clock.setScale(next.timeScale);
     if (next.view !== preferences.view) focusOverview = false;
     const atEyeLevel = next.view === 'first-person' && !focusOverview;
@@ -287,6 +304,11 @@ export async function mountPlay(
       return;
     }
     if (e.repeat) return;
+    if (e.code === 'KeyX') {
+      e.preventDefault();
+      guide.useNearby();
+      return;
+    }
     if (e.code === 'KeyE' || (e.code === 'Space' && !e.target.closest?.('button,a'))) {
       e.preventDefault();
       speak();
@@ -339,12 +361,20 @@ export async function mountPlay(
   const pos = (p) => {
     if (!p) return null;
     const { height, kind } = surface(p);
-    return { x: p.x, y: height, z: p.z, rotation: p.rotation, terrain: kind };
+    return {
+      x: p.x,
+      y: p.y ?? height,
+      z: p.z,
+      rotation: p.rotation,
+      terrain: p.location && p.location !== 'outdoors' ? p.location : kind,
+    };
   };
   const snapshot = () => ({
     mapId: map.id,
     startId: startId || null,
-    playerMode: world.player.mode, day: world.day, location: world.player.location,
+    playerMode: world.player.mode,
+    day: world.day,
+    location: world.player.location,
     time: world.time,
     clockMinutes: world.clock.minutes,
     settings: { ...preferences },
@@ -372,7 +402,8 @@ export async function mountPlay(
   });
   canvas.__metrics = { intervals, snapshot };
   window.__playStats = canvas.__metrics;
-  let previousLocation, lastTime,
+  let previousLocation,
+    lastTime,
     lastText = '',
     remainder = 0,
     raf;
@@ -419,20 +450,33 @@ export async function mountPlay(
     if (map.terrain) {
       if (world.player.moving) inspectingFeature = false;
       const showFocus = inspectingFeature && camera === townCamera;
-      const name = showFocus ? focus.name : areaNames.get(standing.featureId) || 'Island grassland';
-      const elevation = showFocus ? startTarget.y - aimHeight : standing.height;
+      const name = world.player.location?.startsWith('room:')
+        ? 'Cottage interior'
+        : world.player.location === 'shell-cay'
+          ? 'Shell Cay'
+          : showFocus
+            ? focus.name
+            : areaNames.get(standing.featureId) || 'Island grassland';
+      const elevation = showFocus ? startTarget.y - aimHeight : world.player.y;
       const label = name + ' · ' + elevation.toFixed(1) + ' m';
       if (locationLabel.textContent !== label) locationLabel.textContent = label;
     }
-    animateActor(player, world.player.moving ? 'walking' : world.player.mode, world.time, world.player.progress);
+    animateActor(
+      player,
+      world.player.moving ? 'walking' : world.player.mode,
+      world.time,
+      world.player.progress,
+    );
     playerWater.update();
     guide.update();
-    for (const bed of world.placements) if (typeof bed.wet === 'boolean') fixed.get(bed.id)?.userData.setWet?.(bed.wet);
+    for (const bed of world.placements)
+      if (typeof bed.wet === 'boolean') fixed.get(bed.id)?.userData.setWet?.(bed.wet);
     const candidate = world.talkCandidate();
     let nearest,
       nearestDistance = Infinity;
     for (const view of residents) {
       view.update();
+      if (view.state.location !== world.player.location) continue;
       const distance = Math.hypot(view.state.x - world.player.x, view.state.z - world.player.z);
       if (distance < nearestDistance) {
         nearest = view;
@@ -470,6 +514,11 @@ export async function mountPlay(
           : "I'm just taking some water over to the flowers.";
       }
       bubble.hidden = !candidate;
+    }
+    if (!speaker) {
+      activity.hidden = true;
+      chat.hidden = true;
+      bubble.hidden = true;
     }
     const dx = world.player.x - initialX,
       dz = world.player.z - initialZ;
@@ -521,6 +570,8 @@ export async function mountPlay(
         panel.scrollTop = panel.scrollHeight;
       }
     }
+    livingView.update(camera === firstPerson.camera);
+    townView.update();
     renderer.render(scene, camera);
     raf = requestAnimationFrame(frame);
   }
@@ -537,6 +588,7 @@ export async function mountPlay(
     settingsMenu.dispose();
     daylight.dispose();
     horizon?.dispose();
+    livingView.dispose();
     disposeTree(scene);
     renderer.dispose();
     renderer.forceContextLoss();
