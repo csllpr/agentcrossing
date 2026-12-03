@@ -3,7 +3,7 @@ import { createLiving } from './living.js';
 import { createTown } from './town.js';
 import { validateSnapshot } from './world-snapshot.js';
 import { createDayClock, DAY_MINUTES } from './day-clock.js';
-import { createNavigation, distance, heading, TALK_RANGE, WATER_RANGE } from './spatial.js';
+import { BODY_RADIUS, createNavigation, distance, heading, TALK_RANGE, WATER_RANGE } from './spatial.js';
 
 const WALK_SPEED = 0.56;
 const PLAYER_SPEED = 3.15;
@@ -281,7 +281,26 @@ export function createWorld(project, mapId, startId) {
   }
   function approach(actor, targetId) {
     const box = targetBox(actor, targetId);
-    const path = box && navigation(actor).route(actor, box);
+    if (!box) return reject('No reachable edge of target');
+    // Keep independent bodies and their final waypoints clear. When two actors
+    // head for the same counter, offer the second an adjacent speaking spot.
+    const occupied = [],
+      companions = [];
+    const local = navigation(actor);
+    for (const other of actors) {
+      if (other === actor || other.location !== actor.location) continue;
+      occupied.push(other);
+      const end = other.mode === 'walking' && activity.get(other.id).path.at(-1);
+      if (end) occupied.push(end);
+      if (end && other.actionTarget === targetId) companions.push(end);
+      else if (!end && local.targetDistance(other, box) <= WATER_RANGE) companions.push(other);
+    }
+    const free = (point) => occupied.every((p) => distance(point, p) >= BODY_RADIUS * 2);
+    const together = (point) =>
+      free(point) &&
+      companions.some((p) => distance(point, p) <= TALK_RANGE && local.terrainConnected(point, p));
+    const path =
+      (companions.length && local.route(actor, box, together, companions)) || local.route(actor, box, free);
     if (!path?.length) return reject('No reachable edge of target');
     activity.get(actor.id).path = path;
     actor.actionTarget = targetId;

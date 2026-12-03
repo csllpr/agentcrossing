@@ -108,15 +108,21 @@ export function createNavigation(map, assets, fixtures = []) {
 
   // Prefer a clear approach to the bed. Search around obstacles only when
   // every reachable edge needs a detour.
-  function route(start, target) {
+  function route(start, target, available = () => true, companions = []) {
     const goals = [];
     for (const i of [-1, 1])
       for (const k of [-0.85, 0, 0.85]) {
         goals.push(global(i * (target.hx + 0.53), target.hz * k, target));
         goals.push(global(target.hx * k, i * (target.hz + 0.53), target));
       }
+    for (const buddy of companions) {
+      for (let i = 0; i < 12; i++) {
+        const angle = (i * Math.PI) / 6;
+        goals.push({ x: buddy.x + 0.76 * Math.cos(angle), z: buddy.z + 0.76 * Math.sin(angle) });
+      }
+    }
     const approaches = goals
-      .filter((p) => clear(p, p) && targetDistance(p, target) <= WATER_RANGE)
+      .filter((p) => available(p) && clear(p, p) && targetDistance(p, target) <= WATER_RANGE)
       .sort((a, b) => distance(start, a) - distance(start, b));
     if (!approaches.length) return null;
     const direct = approaches.find((p) => clear(start, p));

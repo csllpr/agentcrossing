@@ -28,6 +28,10 @@ export async function playNeighbours({
     const view = await stats();
     const neighbour = view.residents.find((r) => r.id === robin);
     assert.ok(
+      Math.hypot(view.player.x - neighbour.x, view.player.z - neighbour.z) >= 0.64,
+      'Separate standing positions',
+    );
+    assert.ok(
       Math.hypot(view.player.x - neighbour.x, view.player.z - neighbour.z) < 1.65,
       'Within speaking range of Robin',
     );

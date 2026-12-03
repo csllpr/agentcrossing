@@ -400,3 +400,25 @@ test('a town role, clothing and visitor remain distinct after an ordinary save',
   assert.ok(model.userData.grip.parent === model.userData.arms[0]);
   disposeTree(model);
 });
+
+for (const mapId of ['garden-plaza', 'alder-bay']) {
+  test(mapId + ' • two people approaching a counter keep separate standing room after Continue', () => {
+    const world = game(mapId),
+      robin = world.resident;
+    Object.assign(world.player, { x: robin.x, z: robin.z, y: robin.y });
+    const walk = { type: 'walk', targetId: 'life:shop' };
+    assert.ok(world.inviteAction(robin.id, walk).ok);
+    assert.ok(world.request(world.player.id, walk).ok);
+    world.step(0.3);
+    const restored = game(mapId, world.snapshot());
+    for (let n = 0; n < 500 && [restored.player, restored.resident].some((a) => a.mode === 'walking'); n++)
+      restored.step(0.3);
+    const separation = Math.hypot(
+      restored.player.x - restored.resident.x,
+      restored.player.z - restored.resident.z,
+    );
+    assert.ok(separation >= 0.64 && restored.canTalk(robin.id));
+    for (const actor of [restored.player, restored.resident])
+      assert.ok(restored.actions(actor.id).some((a) => a.type === 'buy'));
+  });
+}
