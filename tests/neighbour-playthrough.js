@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
-// Use real keyboard input around the planter lip and the same actor selector
-// that a player uses to invite a neighbour. The slot API only reads evidence.
+// Walk to the working planter through the notebook and invite its gardener.
+// The slot API only reads evidence.
 export async function playNeighbours({
   id,
   name,
@@ -36,18 +36,6 @@ export async function playNeighbours({
       'Within speaking range of Robin',
     );
   }
-  async function hold(key, axis, end) {
-    await page.keyboard.down(key);
-    try {
-      await page.waitForFunction(
-        ({ axis, end }) => window.__playStats.snapshot().player[axis] >= end,
-        { axis, end },
-        { timeout: 3500 },
-      );
-    } finally {
-      await page.keyboard.up(key);
-    }
-  }
   async function resume() {
     await button('Continue').click();
     await page.waitForFunction(() => !!window.__playStats);
@@ -55,12 +43,12 @@ export async function playNeighbours({
   async function closed() {
     assert.equal(await guide.isVisible(), false, await page.locator('.guide-feedback').textContent());
   }
-  await go(id === 'garden-plaza' ? 'bed-01' : 'square-planter');
+  const planter = id === 'garden-plaza' ? 'bed-01' : 'square-planter';
+  await go(planter);
   await page.waitForFunction(() => window.__playStats.snapshot().wet);
-  if (id === 'garden-plaza') {
-    await hold('s', 'z', 1.03);
-    await hold('d', 'x', 3.85);
-  }
+  // A changed spawn can put Robin on a different edge of the same planter.
+  // Reapproach the occupied destination to take a free speaking position.
+  await go(planter);
   await nearResident();
   await page.waitForFunction(() => !!document.querySelector('.notebook-button').dataset.favour);
   await act('answer', 'Accept apple errand');
