@@ -1,3 +1,4 @@
+import { createDayClock } from './day-clock.js';
 import { createNavigation, distance, heading, TALK_RANGE, WATER_RANGE } from './spatial.js';
 
 const WALK_SPEED = 0.56;
@@ -66,6 +67,8 @@ export function createWorld(project, mapId, startId) {
       for (const r of residents) trigger(r, 'spawn');
     },
   };
+
+  world.clock = createDayClock(() => world.time);
 
   function record(kind, data) {
     world.trace.push({ time: Number(world.time.toFixed(3)), kind, ...structuredClone(data) });

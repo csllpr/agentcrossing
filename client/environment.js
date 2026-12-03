@@ -136,51 +136,8 @@ function meadowTexture(map, size, paths, assets) {
   tex.anisotropy = 4;
   return tex;
 }
-// A painted daylight backdrop for the fixed north-facing lens. Thin cloud
-// banks sit low in the view. There is no sky simulation or weather clock.
-export function islandSky(panorama = false) {
-  const canvas = document.createElement('canvas');
-  canvas.width = panorama ? 2048 : 1280;
-  canvas.height = canvas.width / 2;
-  const ctx = canvas.getContext('2d');
-  const gradient = ctx.createLinearGradient(0, 0, 0, panorama ? canvas.height * 0.53 : 255);
-  gradient.addColorStop(0, '#8fcfe9');
-  gradient.addColorStop(0.56, '#c0e7ed');
-  gradient.addColorStop(1, panorama ? '#d2e8df' : '#ecf2db');
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  const rng = random(912);
-  for (const [x, y, width] of [
-    [120, 83, 185],
-    [522, 49, 116],
-    [982, 94, 245],
-    [1270, 50, 110],
-  ]) {
-    const cx = panorama ? x * 1.6 : x;
-    const cy = panorama ? canvas.height * 0.34 + y : y;
-    const bank = new Path2D();
-    const lobes = 10;
-    for (let i = 0; i < lobes; i++) {
-      const t = i / (lobes - 1);
-      const radius = 8 + (8 + 16 * rng()) * Math.sin(Math.PI * t);
-      const x = cx + (t - 0.5) * width;
-      bank.moveTo(x + radius * 1.5, cy);
-      bank.ellipse(x, cy - Math.sin(Math.PI * t) * 6, radius * 1.5, radius * 0.58, 0, 0, 2 * Math.PI);
-    }
-    const cloud = ctx.createLinearGradient(0, cy - 22, 0, cy + 15);
-    cloud.addColorStop(0, 'rgba(255,254,239,.9)');
-    cloud.addColorStop(1, 'rgba(237,249,242,.32)');
-    ctx.fillStyle = cloud;
-    ctx.fill(bank);
-  }
-  const texture = new T.CanvasTexture(canvas);
-  if (panorama) texture.mapping = T.EquirectangularReflectionMapping;
-  texture.colorSpace = T.SRGBColorSpace;
-  return texture;
-}
-
 export function landscape(scene, map, assets) {
-  scene.background = map.terrain ? islandSky() : new T.Color('#bfdfda');
+  scene.background = new T.Color('#bfdfda');
   scene.fog = map.terrain ? new T.Fog('#c6e6e4', 24, 65) : new T.Fog('#cfe3da', 34, 67);
   const size = Math.max(map.width, map.depth) + 24;
   const paths = plazaPaths(map, assets, size);

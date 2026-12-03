@@ -430,3 +430,26 @@
 .play-hud.at-eye-level .speak-prompt::after {
   display: none;
 }
+
+.plaza-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin-top: 4px;
+  color: #60745e;
+}
+.plaza-meta time {
+  font: 650 12px/1.4 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+.plaza-sign .plaza-meta small {
+  margin: 0;
+}
+.plaza-meta small::before {
+  content: '·';
+  margin-right: 7px;
+}
+.plaza-sign .sun.moon {
+  background: #dae3f5;
+  color: #526688;
+}

@@ -29,3 +29,5 @@ The driver checked that the shipped project was byte-identical after the run and
 
 
 The Play Settings check compares live WebGL frames while the simulation is paused. It also verifies the drawing buffer at 50% scale, first-person eye height, movement relative to look direction, an inspection launched from Backstage, preference persistence after reload and restoration of town controls. A separate browser analyser check measures the master output at full, quarter and zero volume. [Settings panel](evidence/play-settings.png) · [Conversation with Ellis at eye level](evidence/first-person-dialogue.jpg)
+
+The day-cycle check freezes the scene and samples rendered sky and ground pixels at noon, dusk and midnight in both cameras. It exercises all five clock rates, checks midnight rollover, and confirms that player and resident walking speeds stay constant. Changing the camera, shadows or clock speed preserves the current moment. Restarting uses the selected start time and rate. [Matched day and night views](evidence/day-cycle.jpg)

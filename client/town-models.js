@@ -1,3 +1,4 @@
+import { addClockHands, finishWindows } from './building-clock.js';
 import * as T from 'three';
 import { Clay, group } from './geometry.js';
 
@@ -20,7 +21,7 @@ function hipRoof(clay, centre, width, depth, rise, ridge, colour) {
   roof.dispose();
 }
 
-function clock(clay, centre, angle, trim, face, ink) {
+function clock(clay, panes, root, centre, angle, trim, face, ink) {
   const sin = Math.sin(angle),
     cos = Math.cos(angle);
   const point = (x, y, front) => [
@@ -31,7 +32,7 @@ function clock(clay, centre, angle, trim, face, ink) {
   // Set the cylinder axis to the local outward normal.
   const rotation = [Math.PI / 2, 0, -angle];
   clay.cylinder(point(0, 0, 0), 0.475, 0.475, 0.12, trim, 24, rotation);
-  clay.cylinder(point(0, 0, 0.078), 0.39, 0.39, 0.055, face, 24, rotation);
+  panes.cylinder(point(0, 0, 0.078), 0.39, 0.39, 0.055, face, 24, rotation);
   for (let i = 0; i < 12; i++) {
     const a = (i * Math.PI) / 6,
       inner = i % 3 === 0 ? 0.26 : 0.3;
@@ -44,14 +45,14 @@ function clock(clay, centre, angle, trim, face, ink) {
       5,
     );
   }
-  clay.stick(point(0, 0, 0.13), point(-0.17, 0.12, 0.13), 0.027, ink, 0.018, 6);
-  clay.stick(point(0, 0, 0.14), point(0.23, 0.16, 0.14), 0.023, ink, 0.013, 6);
+  addClockHands(root, centre, angle, ink);
   clay.ball(point(0, 0, 0.15), [0.04, 0.04, 0.04], trim, [], 8);
 }
 
 export function townHall(r) {
   const root = group(),
-    b = new Clay();
+    b = new Clay(),
+    panes = new Clay();
   const wallZ = -0.38,
     facade = 1.32;
   b.box([0, 0.19, wallZ], [6.9, 0.38, 3.6], r.stone, 0.04);
@@ -67,7 +68,7 @@ export function townHall(r) {
     const z = wallZ + side * 1.7;
     for (const x of [-2.42, -1.46, 1.46, 2.42]) {
       b.box([x, 1.52, z], [0.8, 1.16, 0.1], r.trim, 0.02);
-      b.box([x, 1.53, z + side * 0.065], [0.62, 0.98, 0.08], r.glass);
+      panes.box([x, 1.53, z + side * 0.065], [0.62, 0.98, 0.08], r.glass);
       b.box([x, 1.53, z + side * 0.12], [0.045, 1.01, 0.036], r.trim);
       b.box([x, 1.59, z + side * 0.12], [0.66, 0.045, 0.036], r.trim);
       b.box([x, 0.92, z + side * 0.08], [0.9, 0.1, 0.22], r.stone);
@@ -78,7 +79,7 @@ export function townHall(r) {
     const dir = Math.sign(x);
     for (const z of [-1.1, 0.28]) {
       b.box([x, 1.52, z], [0.1, 1.14, 1.01], r.trim);
-      b.box([x + dir * 0.07, 1.52, z], [0.06, 0.97, 0.84], r.glass);
+      panes.box([x + dir * 0.07, 1.52, z], [0.06, 0.97, 0.84], r.glass);
       b.box([x + dir * 0.11, 1.52, z], [0.04, 1.0, 0.047], r.trim);
       b.box([x + dir * 0.11, 1.6, z], [0.04, 0.045, 0.87], r.trim);
     }
@@ -96,7 +97,7 @@ export function townHall(r) {
   b.box([0, 1.3, facade + 0.06], [1.41, 1.92, 0.17], r.trim, 0.03);
   b.box([0, 1.28, facade + 0.17], [1.17, 1.74, 0.11], r.door, 0.025);
   for (const x of [-0.31, 0.31]) {
-    b.box([x, 1.65, facade + 0.23], [0.43, 0.58, 0.04], r.glass);
+    panes.box([x, 1.65, facade + 0.23], [0.43, 0.58, 0.04], r.glass);
     b.box([x, 0.86, facade + 0.23], [0.4, 0.52, 0.04], r.seam);
     b.ball([x * 0.26, 1.16, facade + 0.26], [0.042, 0.048, 0.04], r.brass, [], 8);
   }
@@ -114,13 +115,23 @@ export function townHall(r) {
   b.box([0, 4.65, wallZ], [1.32, 1.08, 1.32], r.door, 0.025);
   for (let side = 0; side < 4; side++) {
     const a = (side * Math.PI) / 2;
-    clock(b, [0.68 * Math.sin(a), 4.66, wallZ + 0.68 * Math.cos(a)], a, r.brass, r.trim, '#4c574d');
+    clock(
+      b,
+      panes,
+      root,
+      [0.68 * Math.sin(a), 4.66, wallZ + 0.68 * Math.cos(a)],
+      a,
+      r.brass,
+      r.trim,
+      '#4c574d',
+    );
   }
   b.box([0, 5.22, wallZ], [1.65, 0.14, 1.65], r.trim, 0.035);
   hipRoof(b, [0, 5.28, wallZ], 1.83, 1.81, 0.67, 0.1, r.roof);
   b.cylinder([0, 6.04, wallZ], 0.045, 0.086, 0.25, r.brass, 10);
   b.ball([0, 6.18, wallZ], [0.1, 0.11, 0.1], r.brass);
   b.finish(root);
+  finishWindows(panes, root);
   return root;
 }
 

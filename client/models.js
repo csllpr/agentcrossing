@@ -1,3 +1,4 @@
+import { finishWindows } from './building-clock.js';
 import * as T from 'three';
 import { COTTAGE_STEP } from '../content/plaza-paths.js';
 import { Clay, group, random } from './geometry.js';
@@ -5,7 +6,8 @@ import { townHall, marketStall, parkBench, pineTree, waypost } from './town-mode
 
 function cottage(r) {
   const root = group(),
-    b = new Clay();
+    b = new Clay(),
+    panes = new Clay();
   b.box([0, 0.18, 0], [4.65, 0.36, 3.62], '#ab9981', 0.065);
   b.box([0, 1.36, 0], [4.44, 2.16, 3.45], r.plaster, 0.025);
   const outline = new T.Shape();
@@ -42,14 +44,14 @@ function cottage(r) {
   b.box([1.33, 4.51, -0.64], [0.71, 0.19, 0.74], r.trim, 0.07);
   b.box([1.33, 4.611, -0.64], [0.42, 0.014, 0.43], '#705649', 0.055);
   b.cylinder([0, 3.1, 1.76], 0.45, 0.45, 0.16, r.wood, 24, [Math.PI / 2, 0, 0]);
-  b.cylinder([0, 3.1, 1.86], 0.33, 0.33, 0.07, r.glass, 24, [Math.PI / 2, 0, 0]);
+  panes.cylinder([0, 3.1, 1.86], 0.33, 0.33, 0.07, r.glass, 24, [Math.PI / 2, 0, 0]);
   b.box([0, 3.1, 1.91], [0.64, 0.065, 0.04], r.trim);
   b.box([0, 3.1, 1.91], [0.065, 0.64, 0.04], r.trim);
   const doorX = COTTAGE_STEP.x;
   b.box([doorX, 1.25, 1.77], [1.24, 2.0, 0.17], r.wood, 0.07);
   b.box([doorX, 1.24, 1.87], [1.03, 1.83, 0.12], r.door, 0.06);
   b.box([doorX, 1.6, 1.944], [0.65, 0.59, 0.03], r.trim, 0.065);
-  b.box([doorX, 1.6, 1.967], [0.55, 0.49, 0.025], r.glass, 0.045);
+  panes.box([doorX, 1.6, 1.967], [0.55, 0.49, 0.025], r.glass, 0.045);
   b.box([doorX, 1.6, 1.985], [0.55, 0.05, 0.023], r.trim);
   b.box([doorX, 1.6, 1.988], [0.05, 0.49, 0.023], r.trim);
   b.ball([doorX + 0.35, 1.03, 1.97], [0.084, 0.084, 0.068], '#ecd286');
@@ -57,7 +59,7 @@ function cottage(r) {
   b.box([doorX, 0.105, COTTAGE_STEP.z], [1.68, 0.17, 0.46], '#ddd0ae', 0.085);
   for (const x of [-1.51, 1.3]) {
     b.box([x, 1.45, 1.795], [0.94, 0.96, 0.14], r.wood, 0.045);
-    b.box([x, 1.45, 1.88], [0.76, 0.77, 0.08], r.glass, 0.035);
+    panes.box([x, 1.45, 1.88], [0.76, 0.77, 0.08], r.glass, 0.035);
     b.box([x, 1.45, 1.935], [0.78, 0.056, 0.04], r.trim);
     b.box([x, 1.45, 1.938], [0.056, 0.79, 0.04], r.trim);
     b.box([x, 0.95, 1.94], [1.08, 0.2, 0.33], r.wood, 0.055);
@@ -68,8 +70,9 @@ function cottage(r) {
     }
   }
   b.box([0.58, 1.85, 1.94], [0.17, 0.26, 0.19], '#755e4d', 0.08);
-  b.box([0.58, 1.85, 2.05], [0.12, 0.16, 0.05], '#ffdf9c', 0.06);
+  panes.box([0.58, 1.85, 2.05], [0.12, 0.16, 0.05], '#ffdf9c', 0.06);
   b.finish(root);
+  finishWindows(panes, root);
   return root;
 }
 
@@ -447,7 +450,19 @@ function villager(r) {
   return root;
 }
 
-const makers = { cottage, orchardTree, flowers, tabby, can, villager, townHall, marketStall, parkBench, pineTree, waypost };
+const makers = {
+  cottage,
+  orchardTree,
+  flowers,
+  tabby,
+  can,
+  villager,
+  townHall,
+  marketStall,
+  parkBench,
+  pineTree,
+  waypost,
+};
 const recipes = new Map();
 export async function createModel(asset) {
   if (!asset) throw Error('Missing asset record');

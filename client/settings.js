@@ -1,3 +1,11 @@
+import {
+  DAY_MINUTES,
+  DEFAULT_TIME_OF_DAY,
+  DEFAULT_TIME_SCALE,
+  TIME_SCALES,
+  formatTime,
+} from '../sim/day-clock.js';
+
 const STORAGE_KEY = 'agent-crossing.play-settings.v1';
 const DEFAULTS = Object.freeze({
   view: 'town',
@@ -5,8 +13,23 @@ const DEFAULTS = Object.freeze({
   renderScale: 1,
   shadows: true,
   volume: 0.5,
+  timeOfDay: DEFAULT_TIME_OF_DAY,
+  timeScale: DEFAULT_TIME_SCALE,
 });
 const renderScales = [0.5, 0.75, 1, 1.5];
+const clockSpeeds = new Map([
+  [0, 'Frozen'],
+  [1, '1× · Real time'],
+  [60, '60× · 24 min per day'],
+  [600, '600× · 2 min 24 sec per day'],
+  [3600, '3600× · 24 sec per day'],
+]);
+const timePresets = [
+  [0, 'Midnight'],
+  [360, 'Dawn'],
+  [720, 'Noon'],
+  [1080, 'Dusk'],
+];
 let sessionFallback;
 
 function bounded(value, maximum, fallback) {
@@ -20,6 +43,10 @@ export function normalizeSettings(value) {
     renderScale: renderScales.includes(value?.renderScale) ? value.renderScale : DEFAULTS.renderScale,
     shadows: typeof value?.shadows === 'boolean' ? value.shadows : DEFAULTS.shadows,
     volume: bounded(value?.volume, 1, DEFAULTS.volume),
+    timeOfDay: Number.isFinite(value?.timeOfDay)
+      ? Math.max(0, Math.min(DAY_MINUTES - 1, Math.round(value.timeOfDay)))
+      : DEFAULTS.timeOfDay,
+    timeScale: TIME_SCALES.includes(value?.timeScale) ? value.timeScale : DEFAULTS.timeScale,
   };
 }
 
@@ -46,7 +73,7 @@ function saveSettings(values) {
 const gear =
   '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m10 3-.6 2.2-1.5.9-2.3-.6-2 3.4 1.7 1.6v2.1l-1.7 1.6 2 3.5 2.3-.6 1.5.9.6 2.2h4l.6-2.2 1.5-.9 2.3.6 2-3.5-1.7-1.6v-2.1L20.4 9l-2-3.5-2.3.6-1.5-.9L14 3z"/><circle cx="12" cy="11.6" r="3"/></svg>';
 
-export function mountSettings(root, ui, initial, { onChange, onOpen, onClose, onTestSound }) {
+export function mountSettings(root, ui, initial, { onChange, onOpen, onClose, onTestSound, getTimeOfDay }) {
   if (!document.querySelector('link[data-play-settings]')) {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
@@ -55,6 +82,7 @@ export function mountSettings(root, ui, initial, { onChange, onOpen, onClose, on
     document.head.append(link);
   }
   let values = normalizeSettings(initial);
+  let displayedMinute = values.timeOfDay;
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'settings-button';
@@ -78,6 +106,22 @@ export function mountSettings(root, ui, initial, { onChange, onOpen, onClose, on
           <label><input type="radio" name="view" value="town"><span>Town view</span></label>
           <label><input type="radio" name="view" value="first-person"><span>First person</span></label>
         </div>
+      </fieldset>
+      <fieldset>
+        <legend>Day cycle</legend>
+        <div class="settings-line">
+          <label for="settings-time-of-day">Time of day</label>
+          <input type="time" class="settings-time" name="exactTime" aria-label="Set exact time" step="60">
+        </div>
+        <div class="settings-range settings-clock-range">
+          <input type="range" id="settings-time-of-day" name="timeOfDay" min="0" max="${DAY_MINUTES - 1}" step="1">
+        </div>
+        <div class="settings-times">${timePresets.map(([minute, label]) => `<button type="button" data-minute="${minute}">${label}</button>`).join('')}</div>
+        <label class="settings-line settings-speed">
+          <span>Clock speed</span><select name="timeScale">
+            ${TIME_SCALES.map((n) => `<option value="${n}">${clockSpeeds.get(n)}</option>`).join('')}
+          </select>
+        </label>
       </fieldset>
       <fieldset>
         <legend>Graphics</legend>
@@ -114,9 +158,24 @@ export function mountSettings(root, ui, initial, { onChange, onOpen, onClose, on
   const scale = get('[name="renderScale"]');
   const shadows = get('[name="shadows"]');
   const radios = dialog.querySelectorAll('[name="view"]');
-  const ranges = dialog.querySelectorAll('input[type="range"]');
+  const ranges = dialog.querySelectorAll('[name="curve"], [name="volume"]');
+  const clock = get('[name="timeOfDay"]');
+  const exactTime = get('[name="exactTime"]');
+  const speed = get('[name="timeScale"]');
+  const presets = dialog.querySelectorAll('[data-minute]');
+
+  function syncClock() {
+    const time = formatTime(displayedMinute);
+    clock.value = displayedMinute;
+    clock.setAttribute('aria-valuetext', time);
+    if (exactTime.value !== time) exactTime.value = time;
+    for (const preset of presets)
+      preset.setAttribute('aria-pressed', String(Number(preset.dataset.minute) === displayedMinute));
+  }
 
   function syncControls() {
+    syncClock();
+    speed.value = String(values.timeScale);
     scale.value = String(values.renderScale);
     shadows.checked = values.shadows;
     for (const radio of radios) radio.checked = radio.value === values.view;
@@ -133,25 +192,39 @@ export function mountSettings(root, ui, initial, { onChange, onOpen, onClose, on
     }
   }
 
-  function apply(next) {
+  function apply(next, changedKey) {
     values = normalizeSettings(next);
+    if (changedKey === 'timeOfDay' || changedKey === 'defaults') displayedMinute = values.timeOfDay;
     syncControls();
     get('.settings-storage').hidden = saveSettings(values);
-    onChange({ ...values });
+    onChange({ ...values }, changedKey);
   }
+  const setTime = (minute) => apply({ ...values, timeOfDay: minute }, 'timeOfDay');
+  clock.oninput = () => setTime(clock.valueAsNumber);
+  exactTime.oninput = () => {
+    if (Number.isFinite(exactTime.valueAsNumber)) setTime(exactTime.valueAsNumber / 60000);
+  };
+  exactTime.onblur = syncClock;
+  for (const preset of presets) preset.onclick = () => setTime(Number(preset.dataset.minute));
+  speed.onchange = () => apply({ ...values, timeScale: Number(speed.value) }, 'timeScale');
   for (const range of ranges) {
-    range.oninput = () => apply({ ...values, [range.name]: Number(range.value) / 100 });
+    range.oninput = () => apply({ ...values, [range.name]: Number(range.value) / 100 }, range.name);
   }
-  for (const radio of radios) radio.onchange = () => apply({ ...values, view: radio.value });
-  scale.onchange = () => apply({ ...values, renderScale: Number(scale.value) });
-  shadows.onchange = () => apply({ ...values, shadows: shadows.checked });
+  for (const radio of radios) radio.onchange = () => apply({ ...values, view: radio.value }, 'view');
+  scale.onchange = () => apply({ ...values, renderScale: Number(scale.value) }, 'renderScale');
+  shadows.onchange = () => apply({ ...values, shadows: shadows.checked }, 'shadows');
   get('.settings-test').onclick = () => onTestSound?.();
-  get('.settings-restore').onclick = () => apply(DEFAULTS);
+  get('.settings-restore').onclick = () => apply(DEFAULTS, 'defaults');
   get('.settings-close').onclick = get('.settings-done').onclick = () => dialog.close();
   dialog.onclose = () => onClose?.();
   function show() {
     if (dialog.open) return;
     onOpen?.();
+    const live = getTimeOfDay?.();
+    displayedMinute = Number.isFinite(live)
+      ? Math.min(DAY_MINUTES - 1, Math.max(0, Math.floor(live)))
+      : values.timeOfDay;
+    syncClock();
     dialog.showModal();
   }
   button.onclick = show;

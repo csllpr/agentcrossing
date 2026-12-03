@@ -28,11 +28,12 @@ Press **M** or choose **Town map** to pause and orient yourself. The atlas shows
 Open **Settings** in the Play toolbar or press **Esc** while walking. The menu pauses the world and previews changes immediately. **Done** or **Esc** returns to the same run. Preferences are saved in this browser for all maps.
 
 - **Camera.** Town view uses map-aligned movement. In **First person**, use **WASD** to walk and strafe, drag the scene or press the **arrow keys** to look, and press **E** to speak or continue. The eye follows slopes and bridge decks. A Backstage placement inspection opens on its target first. Movement returns to first person.
+- **Day cycle.** Scrub **Time of day**, enter an exact minute, or pick **Dawn**, **Noon**, **Dusk** or **Midnight**. Switch camera views in the menu to compare the same light. Choose **Frozen** to walk around at that time, or set the clock to 1×, 60×, 600× or 3600×. At the default 60×, a full day takes 24 minutes of play. At 3600× it takes 24 seconds. Residents and player movement keep their usual pace. Restarts use your last selected starting time and speed.
 - **Graphics.** Set render scale to 50%, 75%, 100% or 150%, and turn shadows on or off. **World curve** ranges from 0% (flat) to 200%. At eye level the curve begins farther away, so nearby streets stay readable while you turn.
 - **Sound.** Master volume controls footsteps, nearby watering and **Test sound**. At 0% all three are muted. Sound starts after a keyboard or pointer gesture.
-- **Restore defaults** selects town view, 100% render scale, shadows on, 100% curve and 50% volume.
+- **Restore defaults** starts at noon with a 60× clock, town view, 100% render scale, shadows on, 100% curve and 50% volume.
 
-[Settings panel](docs/evidence/play-settings.png) · [First-person conversation](docs/evidence/first-person-dialogue.jpg)
+[Day and night in both cameras](docs/evidence/day-cycle.jpg) · [Settings panel](docs/evidence/play-settings.png) · [First-person conversation](docs/evidence/first-person-dialogue.jpg)
 
 ## Add content to the playground
 

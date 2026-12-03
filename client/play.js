@@ -1,6 +1,9 @@
+import { formatTime } from '../sim/day-clock.js';
+import { createDaylight } from './daylight.js';
+import { buildingTime } from './building-clock.js';
 import * as T from 'three';
 import { createModel, animateActor } from './models.js';
-import { islandSky, landscape, lighting, rendererFor } from './environment.js';
+import { landscape, lighting, rendererFor } from './environment.js';
 import { disposeTree } from './geometry.js';
 import { residentView } from './resident-view.js';
 import { mountTownMap } from './town-map.js';
@@ -21,6 +24,7 @@ const icon = (path) =>
 const sun = icon(
   '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M19 5l-1.5 1.5m-11 11L5 19"/>',
 );
+const moon = icon('<path d="M19.8 14.8A8.6 8.6 0 0 1 9.2 4.2 8.5 8.5 0 1 0 19.8 14.8Z"/>');
 const leaf = icon('<path d="M5 19c8 1 13-4 14-14-10 1-15 5-14 14Zm0 1L15 10"/>');
 const restart = icon('<path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/>');
 const traceIcon = icon('<path d="m3 9 4 4-4 4m7 0h9"/>');
@@ -78,12 +82,9 @@ export async function mountPlay(
   canvas.tabIndex = 0;
   canvas.setAttribute('aria-label', 'Playable ' + map.name);
   const updateLandscape = landscape(scene, map, project.assets);
-  const townSky = scene.background;
-  let panoramicSky;
   const surface = (p) => surfaceAt(map, p.x, p.z);
   const sunLight = lighting(scene);
   scene.add(sunLight.target);
-  const sunOffset = sunLight.position.clone();
   const largeMap = Math.max(map.width, map.depth) > 40;
   if (largeMap && map.terrain) scene.fog = new T.Fog('#c6e6e4', 20, 49);
   const fixed = new Map();
@@ -102,6 +103,8 @@ export async function mountPlay(
     map.terrain?.features.find((f) => f.id === focusId) ||
     world.residents.find((r) => r.id === focusId);
   const horizon = townHorizon(scene, fixed, [player, ...residents.map((v) => v.model)], map);
+  const daylight = createDaylight(scene, sunLight);
+  const updateBuildings = buildingTime(scene);
   const forward = new T.Vector3(0, 0, -1);
   // Backstage can ask to inspect a placement on the other side of town.
   // Show that framing first, then resume the preferred lens on movement.
@@ -126,8 +129,10 @@ export async function mountPlay(
     const centre = atEyeLevel ? world.player : target;
     if (largeMap) {
       sunLight.target.position.set(Math.round(centre.x), 0, Math.round(centre.z));
-      sunLight.position.copy(sunLight.target.position).add(sunOffset);
     }
+    const lightOffset = daylight.update(world.clock.minutes, atEyeLevel);
+    sunLight.position.copy(sunLight.target.position).add(lightOffset);
+    updateBuildings(world.clock.minutes, daylight.nightAmount);
     if (atEyeLevel) firstPerson.update();
     else {
       camera.position.copy(target).add(offset);
@@ -161,12 +166,18 @@ export async function mountPlay(
     activity = q('.activity-card'),
     value = q('.activity-value'),
     panel = q('.trace-panel');
+  const sign = q('.plaza-sign');
+  const skyIcon = q('.sun');
+  const signText = document.createElement('div');
+  const meta = document.createElement('div');
+  meta.className = 'plaza-meta';
+  const timeLabel = document.createElement('time');
+  timeLabel.title = 'Town time';
   const locationLabel = document.createElement('small');
-  if (map.terrain) {
-    const text = document.createElement('div');
-    text.append(q('.plaza-sign h1'), locationLabel);
-    q('.plaza-sign').append(text);
-  }
+  meta.append(timeLabel);
+  if (map.terrain) meta.append(locationLabel);
+  signText.append(q('.plaza-sign h1'), meta);
+  sign.append(signText);
   const areaNames = new Map(map.terrain?.features.map((f) => [f.id, f.name]));
   let inspectingFeature = focus && areaNames.has(focus.id);
   const bed = residents[0]?.bed;
@@ -180,15 +191,15 @@ export async function mountPlay(
   }
   const help = q('.world-help');
   const townHelp = help.innerHTML;
-  function applyPreferences(next) {
+  function applyPreferences(next, changedKey) {
+    if (['timeOfDay', 'defaults', 'initial'].includes(changedKey)) world.clock.setTime(next.timeOfDay);
+    world.clock.setScale(next.timeScale);
     if (next.view !== preferences.view) focusOverview = false;
     const atEyeLevel = next.view === 'first-person' && !focusOverview;
     preferences = next;
     player.visible = !atEyeLevel;
     firstPerson.setActive(atEyeLevel);
     camera = atEyeLevel ? firstPerson.camera : townCamera;
-    if (atEyeLevel && map.terrain) panoramicSky ??= islandSky(true);
-    scene.background = atEyeLevel && panoramicSky ? panoramicSky : townSky;
     if (renderer.getPixelRatio() !== next.renderScale) renderer.setPixelRatio(next.renderScale);
     renderer.shadowMap.enabled = next.shadows;
     sunLight.castShadow = next.shadows;
@@ -214,13 +225,14 @@ export async function mountPlay(
       : null;
   settingsMenu = mountSettings(root, ui, preferences, {
     onChange: applyPreferences,
+    getTimeOfDay: () => world.clock.minutes,
     onOpen: () => {
       clearInput();
       leaveFocusOverview();
     },
     onTestSound: () => audio.preview(),
   });
-  applyPreferences(preferences);
+  applyPreferences(preferences, 'initial');
   listen(root, 'pointerdown', (e) => {
     if (e.isTrusted) audio.unlock();
   });
@@ -266,7 +278,10 @@ export async function mountPlay(
   });
   listen(window, 'keyup', (e) => keys.delete(e.code));
   listen(window, 'blur', clearInput);
-  listen(document, 'visibilitychange', clearInput);
+  listen(document, 'visibilitychange', () => {
+    clearInput();
+    lastTime = undefined;
+  });
   listen(q('.restart'), 'click', onRestart);
   listen(q('.trace'), 'click', () => {
     panel.hidden = !panel.hidden;
@@ -305,6 +320,7 @@ export async function mountPlay(
     mapId: map.id,
     startId: startId || null,
     time: world.time,
+    clockMinutes: world.clock.minutes,
     settings: { ...preferences },
     camera: {
       type: camera.type,
@@ -360,6 +376,15 @@ export async function mountPlay(
     while (remainder >= 1 / 60) {
       world.step(1 / 60, input);
       remainder -= 1 / 60;
+    }
+    const townTime = formatTime(world.clock.minutes);
+    if (timeLabel.textContent !== townTime) {
+      timeLabel.textContent = timeLabel.dateTime = townTime;
+      const isNight = world.clock.minutes < 360 || world.clock.minutes >= 1080;
+      if (isNight !== skyIcon.classList.contains('moon')) {
+        skyIcon.classList.toggle('moon', isNight);
+        skyIcon.innerHTML = isNight ? moon : sun;
+      }
     }
     audio.update(world, dt);
     const standing = surface(world.player);
@@ -475,8 +500,7 @@ export async function mountPlay(
     firstPerson.dispose();
     audio.dispose();
     settingsMenu.dispose();
-    if (townSky?.isTexture) townSky.dispose();
-    panoramicSky?.dispose();
+    daylight.dispose();
     horizon?.dispose();
     disposeTree(scene);
     renderer.dispose();

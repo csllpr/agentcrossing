@@ -77,8 +77,15 @@ Each record in `map.testStarts` has a stable ID, display name, X/Z and heading. 
 
 ## Local Play preferences
 
-`client/settings.js` validates and persists the five player preferences under `agent-crossing.play-settings.v1` in browser local storage. Play applies them to the running scene and pauses simulation steps while its settings dialog is open. Render scale changes the WebGL drawing buffer relative to CSS size. The HUD stays at native size.
+`client/settings.js` validates and persists the player preferences under `agent-crossing.play-settings.v1` in browser local storage. Play applies them to the running scene and pauses simulation steps while its settings dialog is open. Render scale changes the WebGL drawing buffer relative to CSS size. The HUD stays at native size.
 
 `client/first-person.js` supplies a perspective camera at the avatar’s eye height and maps movement through the current look heading. Both cameras feed the same player commands, collision rules, proximity checks and dialogue. The town lens uses a north-facing bend in `client/town-horizon.js`. First person uses a radial bend outside a 12 m flat area, making the landscape stable while looking around. Colour, normals, shadow depth and culling share the live curvature parameters.
 
 `client/audio.js` synthesizes short footfalls, water droplets and a test chime. A master gain controls every voice. Each Play scene creates its audio context after a user gesture and closes it on teardown. Run `node tests/desktop-audio.js` against the local host to measure the output with Chrome’s Web Audio analyser.
+
+
+## Day and night
+
+The world owns a day clock in `sim/day-clock.js`. It derives local minutes since midnight from elapsed simulation seconds, an anchor minute and a speed multiplier. Scrubbing sets a new anchor. Changing speed anchors at the current minute. Movement, action timers and water animation continue to use ordinary simulation seconds. The default is noon at 60×. Settings and the atlas pause time, and explicit time edits preview immediately. A new Play instance reads the selected start minute and rate from local preferences. Existing preferences acquire the clock defaults automatically.
+
+`client/daylight.js` interpolates sky, fog, ground bounce and directional light colours across a repeating 24-hour palette. It moves the shadow-casting light along sun and moon arcs. Both camera projections sample the same procedural cloud and star mask. `client/building-clock.js` sets window emission from the night transition and drives the four town-hall clock faces from the simulation clock. The Backstage asset inspector retains its fixed preview lighting.
