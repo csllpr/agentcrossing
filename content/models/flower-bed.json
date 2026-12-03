@@ -1,0 +1,8 @@
+{
+  "model": "flowers",
+  "wood": "#a97d58",
+  "soil": "#b58659",
+  "wetSoil": "#624e41",
+  "leaf": "#70965b",
+  "petals": ["#faac80", "#fff1c7", "#e98c85", "#f6c763"]
+}

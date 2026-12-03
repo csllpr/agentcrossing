@@ -1,0 +1,53 @@
+# Agent Crossing architecture
+
+## Ownership and dependencies
+
+`app/host.js` serves local ES modules and implements `GET/PUT /api/project`. `app/main.js` composes Play and Backstage. The URL chooses the entry point, the map ID chooses the document and the character's controller ID chooses the resident controller. The headless composition is `app/trace.js`.
+
+```text
+Backstage ──── content/index.js ──── project records
+     │                                  │
+     └── client asset preview            └── content/store.js ── local host
+                 │
+Play ────── shared model builder
+  │
+  └── simulation world ← proposed action ← resident runner ← bounded observation
+```
+
+Content definitions, spatial rules, simulation and controllers are JavaScript modules that run in Node. Only the 3D client and editor need the DOM. The host is the only component that writes the project.
+
+## From project file to live plaza
+
+The version-1 document is `content/data/project.json`. Maps, characters and assets use globally unique record IDs. Placement and spawn IDs share a namespace within each map. The map is centred at the origin. X increases east, Z increases south, distance is measured in metres and a zero-degree heading faces +Z.
+
+| Record | Authored fields and references |
+| --- | --- |
+| Map | Name, dimensions, player start and appearance, placed assets, resident spawns. Each placement owns an asset ID and a transform. A bed owns its starting wetness. A spawn owns its character, tool and local target placement IDs. |
+| Character | Name, description, appearance asset ID and default controller ID. |
+| Asset | Name, model type, local JSON recipe path, provenance and collision footprint in metres. A footprint describes occupied ground. Model bounds in the inspector also include features such as roof overhangs and the tree canopy. |
+
+`content/index.js` implements the executable record schema, serializer and reference queries. `content/store.js` also checks source files. Backstage submits its draft with the revision read from disk. Save validates all records, acquires a per-document exclusive lock, checks the revision, flushes a sibling temporary file, then replaces the saved file by rename. Independent clients see a conflict on obsolete revisions. A forced host termination can leave a sibling `.lock` file. After confirming every host using that project is stopped, remove the abandoned lock to resume saving.
+
+Play fetches the saved project. `createWorld(project, mapId)` clones the map, retaining its stable references and copying initial wetness into the new instance. Returning to Backstage drops that instance. A restart builds another world from disk. Asset usage lists are computed from links in the current project.
+
+## One action, end to end
+
+1. On spawn, `sim/world.js` issues a numbered decision opportunity.
+2. `observe` in `residents/index.js` describes the resident, assigned bed, nearby player and previous outcome. The controller receives this plain-data snapshot.
+3. The selected controller returns a walk proposal naming the assigned placement. A controller can return a promise. The runner supplies its opportunity token when it calls `world.propose`.
+4. The simulation checks token, mode, target, wetness and reachability. `sim/spatial.js` computes a route to a reachable edge of the rotated footprint. Each simulation step advances the resident. Arrival opens the next decision.
+5. If the player speaks within range, the world stops walking and turns both actors. The target survives. Conversation advances world time while suspending the activity. Dismissing the line issues a new opportunity. Gardening proposes walking or watering. The alternate controller proposes waiting.
+6. Watering requires the correct tool and proximity. The simulation sets wetness when its timer completes and emits an outcome. The client presents the action and bed state. A rejected proposal becomes the next observation's previous outcome. A stale proposal is recorded and discarded.
+
+`npm run trace` prints time-stamped triggers, observations, proposals and outcomes. Find the interrupted walking outcome, read the interaction range decision, then follow the next token through dismissal. The world retains its most recent 256 trace entries.
+
+## Extending the milestone
+
+- **Controller.** Add an implementation of `decide(observation) → action | Promise<action>` to `residents/index.js`, register it in `controllerFor` and add the ID to the content validator and Backstage choices. The browser composition can override the default with `?controller=wait-after-talk`.
+- **Activity.** Define the proposal's fields, preconditions, target and completion rule in `sim/world.js` (`propose` and `advance`). Expose the necessary observation in `residents/index.js`. Add a scenario under `tests/` that observes the simulation outcome.
+- **Content.** Extend the versioned schema in `content/index.js`, the sample in `content/data/` and its inspector in `backstage/`. Update reverse references alongside new links. Preserve stable IDs when editing or migrating records.
+- **Watering presentation.** `client/models.js` builds the bed, selects its wet soil and poses the watering arm in `animateActor`. `client/play.js` draws droplets issuing from the animated can and updates the HUD from the world's activity. Tune soil colour in `content/models/flower-bed.json`.
+- **Model preview.** `client/preview.js` and Play both use `createModel` in `client/models.js`, the material in `client/geometry.js` and lights in `client/environment.js`. The inspector measures model bounds, marks the local origin and provides an orbit camera. Instance links identify a specific placement on a saved map.
+- **Editor.** `backstage/index.js` owns record forms, selection, draft snapshots, undo/redo and launch confirmation. `backstage/map-view.js` projects the shared X/Z transforms and footprints, handles picking, drag, pan and zoom. `backstage/symbols.js` draws its overhead symbols. The shell retains the editor session when switching between routes.
+
+This first scene runs the first resident spawn on the selected map. The controller has one assigned flower bed. Those two limits define the milestone's current runtime scope.

@@ -1,0 +1,215 @@
+// Run with installed Google Chrome: node tests/desktop-acceptance.js
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { copyFile, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const shipped = join(root, 'content/data/project.json');
+const original = await readFile(shipped, 'utf8');
+const temp = await mkdtemp(join(tmpdir(), 'agent-crossing-desktop-'));
+const file = join(temp, 'project.json');
+await copyFile(shipped, file);
+let host, browser, page;
+
+async function openApplication() {
+  host = spawn(process.execPath, ['app/host.js'], {
+    cwd: root,
+    env: { ...process.env, PORT: '0', AGENT_CROSSING_PROJECT: file },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  const [message] = await Promise.race([
+    once(host.stdout, 'data'),
+    once(host, 'exit').then(([code]) => {
+      throw Error('Host exited ' + code);
+    }),
+  ]);
+  const url = String(message).match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
+  assert.ok(url, 'Local host should print its loopback URL');
+  browser = await chromium.launch({ channel: 'chrome', headless: false });
+  page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+  page.setDefaultTimeout(7_000);
+  page.on('pageerror', (error) => console.error('Client error:', error));
+  await page.goto(url + '/backstage');
+}
+async function closeApplication() {
+  if (browser) {
+    await browser.close();
+    browser = null;
+  }
+  if (host && host.exitCode === null && host.signalCode === null) {
+    const exited = once(host, 'exit');
+    host.kill();
+    await exited;
+  }
+  host = null;
+}
+
+const renamed = 'Mira';
+const bedX = 4.2,
+  bedZ = 3.3;
+const action = (name, id) =>
+  page.locator('[data-action="' + name + '"]' + (id ? '[data-id="' + id + '"]' : ''));
+const field = (key) => page.locator('[data-field="' + key + '"]');
+const snapshot = () => page.evaluate(() => window.__playStats.snapshot());
+const marker = (id) => page.locator('[data-marker="' + id + '"]');
+async function saveProject() {
+  const saved = page.waitForResponse(
+    (r) => r.url().endsWith('/api/project') && r.request().method() === 'PUT',
+  );
+  await action('save').click();
+  assert.equal((await saved).status(), 200);
+}
+async function fillAndCommit(field, value) {
+  await field.fill(String(value));
+  await field.press('Tab');
+}
+async function verifyDisk() {
+  const document = JSON.parse(await readFile(file, 'utf8'));
+  const map = document.maps[0],
+    resident = map.spawns[0];
+  assert.equal(document.characters.find((c) => c.id === resident.characterId)?.name, renamed);
+  const bed = map.placements.find((p) => p.id === resident.targetId);
+  assert.deepEqual([bed.x, bed.z, bed.wet], [bedX, bedZ, false]);
+  const ids = map.placements.filter((p) => p.assetId === 'tree').map((p) => p.id);
+  assert.equal(ids.length, 2);
+  assert.notEqual(ids[0], ids[1]);
+  return ids;
+}
+
+async function selected(id) {
+  assert.equal(await page.locator('.bs-row.selected[data-action="select"]').getAttribute('data-id'), id);
+  assert.equal(await page.locator('.bs-inspector .bs-title code').textContent(), id);
+}
+
+async function editPlaza() {
+  await marker('robin-spawn').click();
+  await selected('robin-spawn');
+  await action('character', 'robin').click();
+  await fillAndCommit(field('name'), renamed);
+  await page.getByText('Unsaved changes', { exact: true }).waitFor();
+  await saveProject();
+  console.log('1. Renamed stable character robin to Mira via the spawn inspector and saved.');
+
+  await action('tab', 'maps').click();
+  await selected('robin-spawn');
+  await fillAndCommit(field('z'), 0.9);
+  await page.locator('.bs-row[data-id="bed-01"]').click();
+  await fillAndCommit(field('x'), bedX);
+  await fillAndCommit(field('z'), bedZ);
+  await action('catalog').click();
+  await action('add', 'tree').click();
+  await selected('tree-02');
+  await action('undo').click();
+  assert.equal(await marker('tree-02').count(), 0);
+  await action('redo').click();
+  await selected('tree-02');
+  await marker('tree-02').waitFor();
+  await saveProject();
+  const treeIds = await verifyDisk();
+  console.log('2. Moved spawn Z to 0.9 and bed to (4.2, 3.3). Placed tree-02, verified undo/redo, saved.');
+
+  for (const id of treeIds) {
+    await action('asset', 'tree').click();
+    if (id === treeIds[0]) {
+      const preview = page.locator('.asset-orbit canvas');
+      await preview.waitFor();
+      await page.getByText(/m · X\/Y\/Z/).waitFor();
+      const room = await preview.boundingBox();
+      const x = room.x + room.width * 0.5,
+        y = room.y + room.height * 0.5;
+      const before = await preview.screenshot();
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 65, y - 20, { steps: 8 });
+      await page.mouse.up();
+      assert.ok(!(await preview.screenshot()).equals(before), 'Orbit should change the preview');
+      await page.mouse.wheel(0, 180);
+      await page.getByRole('button', { name: 'Reset view' }).click();
+      assert.ok((await preview.screenshot()).equals(before), 'Reset should recover the original preview');
+    }
+    assert.deepEqual(
+      await page.locator('[data-action="usage"]').evaluateAll((rows) => rows.map((r) => r.dataset.id)),
+      treeIds,
+    );
+    await action('usage', id).click();
+    await selected(id);
+  }
+  console.log('3. Both tree usage links opened the correct map and selected their own instance.');
+}
+
+async function restartAndPlay() {
+  await closeApplication();
+  await openApplication();
+  await marker('tree-01').waitFor();
+  assert.equal(await marker('tree-02').count(), 1);
+  await action('select', 'robin-spawn').click();
+  await selected('robin-spawn');
+  assert.equal(await field('z').inputValue(), '0.9');
+  await action('character', 'robin').click();
+  assert.equal(await field('name').inputValue(), renamed);
+  await action('tab', 'maps').click();
+  await page.locator('.bs-row[data-id="bed-01"]').click();
+  await selected('bed-01');
+  assert.equal(await field('x').inputValue(), String(bedX));
+  assert.equal(await field('z').inputValue(), String(bedZ));
+  assert.equal(await field('wet').isChecked(), false);
+  await verifyDisk();
+  console.log('4. Restarted Chrome and the Node host. Name, spawn, bed transform and both trees recovered.');
+
+  await action('play').click();
+  const activity = page.locator('.activity-value');
+  await activity.filter({ hasText: 'Heading to the flowers' }).waitFor();
+  const start = await snapshot();
+  assert.deepEqual([start.target.x, start.target.z, start.wet], [bedX, bedZ, false]);
+  await page.bringToFront();
+  await page.keyboard.down('d');
+  try {
+    await page.locator('.speak-prompt').waitFor({ state: 'visible' });
+  } finally {
+    await page.keyboard.up('d');
+  }
+  await page.keyboard.press('e');
+  const dialogue = page.locator('.conversation');
+  await dialogue.waitFor();
+  assert.match(await dialogue.innerText(), /Mira/);
+  const stopped = await snapshot();
+  assert.equal(stopped.mode, 'talking');
+  await page.waitForFunction((t) => window.__playStats.snapshot().time > t + 0.4, stopped.time);
+  assert.deepEqual((await snapshot()).resident, stopped.resident);
+  await dialogue.getByRole('button', { name: /Continue/ }).click();
+  await dialogue.waitFor({ state: 'hidden' });
+  await activity.filter({ hasText: 'Heading to the flowers' }).waitFor();
+  await activity.filter({ hasText: 'Watering the flowers' }).waitFor({ timeout: 30_000 });
+  await activity.filter({ hasText: 'Finished watering' }).waitFor({ timeout: 10_000 });
+  const finish = await snapshot();
+  assert.equal(finish.wet, true);
+  assert.ok(Math.hypot(finish.resident.x - bedX, finish.resident.z - bedZ) < 2.1);
+  console.log(
+    '5. Walked from the side, talked to Mira en route, dismissed, observed resumed walking, watering and completion.',
+  );
+
+  await page.locator('.shell-bar a[data-mode="backstage"]').click();
+  await field('wet').waitFor();
+  await selected('bed-01');
+  assert.equal(await field('wet').isChecked(), false);
+  assert.equal(await field('x').inputValue(), String(bedX));
+  assert.equal(await field('z').inputValue(), String(bedZ));
+  await verifyDisk();
+  console.log('6. Returned to bed-01, still selected, with initial wetness dry and saved transform intact.');
+}
+
+try {
+  await openApplication();
+  console.log('Headed Google Chrome', browser.version());
+  await editPlaza();
+  await restartAndPlay();
+  assert.equal(await readFile(shipped, 'utf8'), original);
+} finally {
+  await closeApplication();
+  await rm(temp, { force: true, recursive: true });
+}

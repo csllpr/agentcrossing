@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#f6f3ea" />
+    <title>Agent Crossing</title>
+    <link rel="icon" href="/app/mark.svg" />
+    <link rel="stylesheet" href="/app/site.css" />
+    <link rel="stylesheet" href="/backstage/style.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "/node_modules/three/build/three.module.js",
+          "three/addons/": "/node_modules/three/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <header class="shell-bar">
+      <a class="brand" href="/play"
+        ><img src="/app/mark.svg" width="33" height="33" alt="" />Agent Crossing</a
+      >
+      <nav aria-label="Application">
+        <a data-mode="play" href="/play"
+          ><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 4 9 6-9 6z" /></svg>Play</a
+        >
+        <a data-mode="backstage" href="/backstage"
+          ><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h14v12H3zM8 4v12" /></svg>Backstage</a
+        >
+      </nav>
+    </header>
+    <main id="workspace" aria-label="Agent Crossing"></main>
+    <script type="module" src="/app/main.js"></script>
+  </body>
+</html>

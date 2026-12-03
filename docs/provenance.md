@@ -1,0 +1,9 @@
+# Provenance
+
+The plaza, model recipes, geometry, materials, interface, iconography and placeholder dialogue were created for Agent Crossing. The animal-town camera reference supplied in the brief informed the provisional framing. No game art was supplied.
+
+We inspected the model and artwork inventory, workshop layout and catalog interactions in [OpenLifeSim at d4ba2bf](https://github.com/csllpr/openlifesim/tree/d4ba2bf990d095e64fcbd28eb23f7ec0f40e4bb6). Its code and assets were not imported.
+
+Three.js is distributed under MIT. DM Sans and DM Serif Text are distributed under the SIL Open Font License and served locally through Fontsource. Dependency versions are pinned in the project lockfile and each installed package carries its license. Playwright Core is an Apache-2.0 development dependency for desktop verification.
+
+The accompanying threejs-game-craft notes were present in the workspace at initialization. Their upstream notices and license files are retained in that directory.

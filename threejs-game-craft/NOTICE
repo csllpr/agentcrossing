@@ -1,0 +1,9 @@
+Three.js Game Craft
+
+The handbook adapts ideas from the OpenGame game controls, game feel, genre,
+and 3D asset references at revision ef39c566145004f53c7d2c0d407d59f562cd9827.
+The chapters were rewritten for standalone Three.js projects.
+Source: https://github.com/nexu-io/opengame/tree/ef39c566145004f53c7d2c0d407d59f562cd9827/skills/openmotion-game
+OpenGame repository license: LICENSE (Apache-2.0).
+OpenGame credits inherited handbook material to Higgsfield, under the MIT
+license reproduced in LICENSE-HIGGSFIELD.

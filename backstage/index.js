@@ -1,0 +1,853 @@
+import { validateProject, usages } from '../content/index.js';
+import { drawMap, mapViewport, wireMap } from './map-view.js';
+import { esc, glyph, icon } from './symbols.js';
+
+const clone = structuredClone;
+const find = (items, id) => items.find((item) => item.id === id);
+const modes = { maps: ['map', 'Maps'], characters: ['people', 'Characters'], assets: ['box', 'Assets'] };
+const defaultCamera = () => ({
+  cx: 0,
+  cz: 0,
+  zoom: 1,
+  tool: 'select',
+  overlays: { footprints: false, facing: false, spawns: true, targets: true },
+});
+function button(action, label, symbol, attrs = '') {
+  return (
+    '<button type="button" data-action="' +
+    action +
+    '" ' +
+    attrs +
+    '>' +
+    (symbol ? icon(symbol) : '') +
+    esc(label) +
+    '</button>'
+  );
+}
+function tool(action, label, symbol, active = false, attrs = '') {
+  return (
+    '<button type="button" class="bs-tool ' +
+    (active ? 'active' : '') +
+    '" data-action="' +
+    action +
+    '" title="' +
+    esc(label) +
+    '" aria-label="' +
+    esc(label) +
+    '" ' +
+    attrs +
+    '>' +
+    icon(symbol) +
+    '</button>'
+  );
+}
+function row(action, id, name, meta, symbol, active = false) {
+  return (
+    '<button class="bs-row ' +
+    (active ? 'selected' : '') +
+    '" data-action="' +
+    action +
+    '" data-id="' +
+    esc(id) +
+    '" aria-current="' +
+    active +
+    '"><span class="bs-small-symbol">' +
+    icon(symbol) +
+    '</span><span><strong>' +
+    esc(name) +
+    '</strong><small>' +
+    esc(meta) +
+    '</small></span></button>'
+  );
+}
+function section(label, body, action = '') {
+  return (
+    '<section class="bs-section"><header><h3>' +
+    esc(label) +
+    '</h3>' +
+    action +
+    '</header>' +
+    body +
+    '</section>'
+  );
+}
+function input(label, key, value, type = 'text', extra = '') {
+  return (
+    '<label class="bs-field"><span>' +
+    esc(label) +
+    '</span><input data-field="' +
+    key +
+    '" type="' +
+    type +
+    '" value="' +
+    esc(value) +
+    '" ' +
+    extra +
+    '></label>'
+  );
+}
+function optionList(items, current) {
+  const opts = items.map(
+    (item) =>
+      '<option value="' +
+      esc(item.id) +
+      '" ' +
+      (item.id === current ? 'selected' : '') +
+      '>' +
+      esc(item.name) +
+      '</option>',
+  );
+  if (!items.some((i) => i.id === current))
+    opts.unshift('<option selected value="' + esc(current) + '">' + esc(current) + ' (missing)</option>');
+  return opts.join('');
+}
+
+export function mountBackstage(root, { project, diagnostics = [], revision, save, onPlay, state = {} }) {
+  const s = state;
+  // A running instance may outlive an edit from another authoring window.
+  const clean = !s.base || JSON.stringify(s.base) === JSON.stringify(s.draft);
+  if (clean && s.revision !== revision) {
+    s.base = clone(project);
+    s.draft = clone(project);
+    s.history = [];
+    s.future = [];
+  }
+  if (clean) s.revision = revision;
+  s.base ??= clone(project);
+  s.draft ??= clone(project);
+  s.history ??= [];
+  s.future ??= [];
+  s.tab ??= 'maps';
+  s.mapId ??= project.maps[0]?.id;
+  s.selectedId ??= project.maps[0]?.placements[0]?.id;
+  s.characterId ??= project.characters[0]?.id;
+  s.assetId ??= project.assets[0]?.id;
+  if (!find(s.draft.maps, s.mapId)) s.mapId = s.draft.maps[0]?.id;
+  if (!find(s.draft.characters, s.characterId)) s.characterId = s.draft.characters[0]?.id;
+  if (!find(s.draft.assets, s.assetId)) s.assetId = s.draft.assets[0]?.id;
+  const currentMap = find(s.draft.maps, s.mapId);
+  if (![...(currentMap?.placements || []), ...(currentMap?.spawns || [])].some((p) => p.id === s.selectedId))
+    s.selectedId = currentMap?.placements[0]?.id;
+  s.view ??= defaultCamera();
+  s.search ??= '';
+  let previewCleanup,
+    epoch = 0,
+    closed = false,
+    modal = '',
+    menu = '',
+    notice = '',
+    busy = false;
+  let activeEdit = null;
+  const map = () => find(s.draft.maps, s.mapId);
+  const character = () => find(s.draft.characters, s.characterId);
+  const asset = (id) => find(s.draft.assets, id);
+  const items = () => [...(map()?.placements || []), ...(map()?.spawns || [])];
+  const selected = () => find(items(), s.selectedId);
+  const label = (p) =>
+    p.characterId ? find(s.draft.characters, p.characterId)?.name : asset(p.assetId)?.name;
+  const dirty = () => JSON.stringify(s.base) !== JSON.stringify(s.draft);
+  const snap = () => ({ project: clone(s.draft), selected: s.selectedId });
+  const remember = (snapshot = snap()) => {
+    s.history.push(snapshot);
+    if (s.history.length > 100) s.history.shift();
+    s.future = [];
+    notice = '';
+  };
+  const edit = (fn) => {
+    remember();
+    fn();
+    render();
+  };
+  const backForward = (forward) => {
+    const from = forward ? s.future : s.history,
+      to = forward ? s.history : s.future;
+    if (!from.length) return;
+    to.push(snap());
+    const old = from.pop();
+    s.draft = old.project;
+    s.selectedId = old.selected;
+    if (!selected()) s.selectedId = items()[0]?.id;
+    notice = '';
+    render();
+  };
+  function title(name, id, symbol) {
+    return (
+      '<div class="bs-title"><span class="bs-token">' +
+      icon(symbol, 24) +
+      '</span><div><h2>' +
+      esc(name) +
+      '</h2><code>' +
+      esc(id) +
+      '</code></div></div>'
+    );
+  }
+  function ref(action, id, name, symbol, detail = '') {
+    return (
+      '<button class="bs-ref" data-action="' +
+      action +
+      '" data-id="' +
+      esc(id) +
+      '">' +
+      icon(symbol) +
+      '<span><strong>' +
+      esc(name) +
+      '</strong>' +
+      (detail ? '<small>' + esc(detail) + '</small>' : '') +
+      '</span>' +
+      icon('arrow', 14) +
+      '</button>'
+    );
+  }
+  function recordUsage(id, mapId) {
+    const refs = usages(s.draft, id, mapId);
+    if (!refs.length) return '<p class="bs-muted">No references in this project.</p>';
+    return refs
+      .map((u) => {
+        if (u.kind === 'character')
+          return ref(
+            'character',
+            u.characterId,
+            find(s.draft.characters, u.characterId)?.name || u.characterId,
+            'people',
+            'Appearance',
+          );
+        const parent = find(s.draft.maps, u.mapId);
+        const placement = find([...(parent?.placements || []), ...(parent?.spawns || [])], u.placementId);
+        return (
+          '<button class="bs-ref" data-action="usage" data-map="' +
+          esc(u.mapId) +
+          '" data-id="' +
+          esc(u.placementId || '') +
+          '">' +
+          icon('pin') +
+          '<span><strong>' +
+          esc(placement?.id || u.label || u.mapId) +
+          '</strong><small>' +
+          esc(parent?.name || u.mapId) +
+          '</small></span>' +
+          icon('arrow', 14) +
+          '</button>'
+        );
+      })
+      .join('');
+  }
+  function placeableAssets() {
+    const actorAndToolIds = new Set(s.draft.characters.map((c) => c.appearanceAssetId));
+    for (const m of s.draft.maps) {
+      actorAndToolIds.add(m.player.assetId);
+      for (const spawn of m.spawns) actorAndToolIds.add(spawn.toolAssetId);
+    }
+    return s.draft.assets.filter(
+      (a) =>
+        !actorAndToolIds.has(a.id) || s.draft.maps.some((m) => m.placements.some((p) => p.assetId === a.id)),
+    );
+  }
+  function mapsSidebar() {
+    return (
+      '<aside class="bs-side">' +
+      section(
+        'Maps',
+        s.draft.maps
+          .map((r) => row('map', r.id, r.name, r.width + ' × ' + r.depth + ' m', 'map', r.id === s.mapId))
+          .join(''),
+        '<span class="bs-count">' + s.draft.maps.length + '</span>',
+      ) +
+      section(
+        'Objects',
+        items()
+          .map((p) =>
+            row(
+              'select',
+              p.id,
+              label(p) || p.id,
+              p.id,
+              p.characterId ? 'cat' : glyph(p.assetId),
+              s.selectedId === p.id,
+            ),
+          )
+          .join(''),
+        '<span class="bs-count">' + items().length + '</span>',
+      ) +
+      '<div class="bs-place">' +
+      button(
+        'catalog',
+        'Place object',
+        'plus',
+        'class="bs-wide" aria-expanded="' + (menu === 'catalog') + '"',
+      ) +
+      (menu === 'catalog'
+        ? '<div class="bs-catalog">' +
+          placeableAssets()
+            .map((a) => ref('add', a.id, a.name, glyph(a.id)))
+            .join('') +
+          '</div>'
+        : '') +
+      '</div></aside>'
+    );
+  }
+  function stage(m) {
+    const v = s.view;
+    return (
+      '<section class="bs-map-center"><div class="bs-stage-heading"><div class="bs-stage-title"><span class="bs-kicker">Map editor</span><h1>' +
+      esc(m.name) +
+      '</h1></div><div class="bs-history">' +
+      tool('undo', 'Undo', 'undo', false, s.history.length ? '' : 'disabled') +
+      tool('redo', 'Redo', 'redo', false, s.future.length ? '' : 'disabled') +
+      '</div></div>' +
+      '<div class="bs-stage"><div class="bs-map-menu">' +
+      tool('pointer', 'Select and move', 'point', v.tool === 'select') +
+      tool('pan', 'Pan map', 'hand', v.tool === 'pan') +
+      '<i></i>' +
+      button('overlays', 'Overlays', 'layers', 'aria-expanded="' + (menu === 'overlays') + '"') +
+      (menu === 'overlays'
+        ? '<div class="bs-overlays">' +
+          Object.entries({
+            footprints: 'Footprints',
+            facing: 'Facing',
+            spawns: 'Resident spawns',
+            targets: 'Interaction targets',
+          })
+            .map(
+              ([k, l]) =>
+                '<label><input type="checkbox" data-overlay="' +
+                k +
+                '" ' +
+                (v.overlays[k] ? 'checked' : '') +
+                '>' +
+                l +
+                '</label>',
+            )
+            .join('') +
+          '</div>'
+        : '') +
+      '</div>' +
+      '<div class="bs-compass" aria-label="North"><b>N</b><i></i></div>' +
+      '<svg class="bs-board ' +
+      (v.tool === 'pan' ? 'pan' : '') +
+      '" aria-label="Overhead view of ' +
+      esc(m.name) +
+      '" viewBox="' +
+      mapViewport(m, v) +
+      '">' +
+      drawMap(m, s.draft, s.selectedId, v) +
+      '</svg>' +
+      '<div class="bs-map-controls">' +
+      tool('minus', 'Zoom out', 'minus') +
+      '<span class="bs-zoom">' +
+      Math.round(v.zoom * 100) +
+      '%</span>' +
+      tool('plus', 'Zoom in', 'plus') +
+      '<i></i>' +
+      tool('fit', 'Fit map', 'fit') +
+      '</div></div>' +
+      '<div class="bs-stage-foot"><span>' +
+      icon('map', 14) +
+      esc(m.width) +
+      ' × ' +
+      esc(m.depth) +
+      ' m</span><span>Grid · 1 m</span></div></section>'
+    );
+  }
+  function mapInspector() {
+    const p = selected();
+    if (!p)
+      return (
+        '<aside class="bs-inspector">' +
+        section('Inspector', '<p>Select a placement to edit its properties.</p>') +
+        '</aside>'
+      );
+    const c = p.characterId && find(s.draft.characters, p.characterId),
+      a = asset(p.assetId);
+    let props =
+      '<div class="bs-fields">' +
+      input('X · m', 'x', p.x, 'number', 'step="0.1"') +
+      input('Z · m', 'z', p.z, 'number', 'step="0.1"') +
+      '</div>' +
+      input('Rotation · degrees', 'rotation', p.rotation, 'number', 'step="5"');
+    if ('wet' in p)
+      props +=
+        '<label class="bs-check"><input data-field="wet" type="checkbox" ' +
+        (p.wet ? 'checked' : '') +
+        '>Starts wet</label>';
+    const related = p.characterId
+      ? section(
+          'Character',
+          ref('character', p.characterId, c?.name || p.characterId, 'cat', p.characterId),
+        ) +
+        section(
+          'Activity target',
+          ref(
+            'select',
+            p.targetId,
+            label(find(map().placements, p.targetId) || {}) || p.targetId,
+            'flower',
+            p.targetId,
+          ),
+        ) +
+        section(
+          'Carried asset',
+          ref('asset', p.toolAssetId, asset(p.toolAssetId)?.name || p.toolAssetId, 'can'),
+        )
+      : section('Asset', ref('asset', p.assetId, a?.name || p.assetId, glyph(p.assetId), p.assetId));
+    return (
+      '<aside class="bs-inspector"><p class="bs-kicker">Inspector</p>' +
+      title(label(p) || p.id, p.id, p.characterId ? 'cat' : glyph(p.assetId)) +
+      '<span class="bs-type">' +
+      esc(p.characterId ? 'Resident spawn' : 'Object placement') +
+      '</span>' +
+      section('Transform', props) +
+      related +
+      (p.assetId === 'flower-bed' ? section('Tended by', recordUsage(p.id, s.mapId)) : '') +
+      '<div class="bs-inspector-actions">' +
+      button('focus', 'View in Play', 'play') +
+      button('remove', 'Remove placement', 'trash', 'class="bs-danger"') +
+      '</div></aside>'
+    );
+  }
+  function recordsSidebar(kind, rows, selectedId) {
+    const char = kind === 'character';
+    const query = char ? s.search.toLowerCase().trim() : '';
+    const matches = rows.filter((r) => (r.name + ' ' + r.id).toLowerCase().includes(query));
+    return (
+      '<aside class="bs-side">' +
+      section(
+        char ? 'Characters' : 'Asset catalog',
+        (char
+          ? '<label class="bs-search">' +
+            icon('search') +
+            '<input type="search" aria-label="Search characters" placeholder="Find character…" value="' +
+            esc(s.search) +
+            '"></label>'
+          : '') +
+          '<div class="bs-record-rows">' +
+          matches
+            .map((r) => row(kind, r.id, r.name, r.id, char ? 'cat' : glyph(r.id), selectedId === r.id))
+            .join('') +
+          (matches.length ? '' : '<p class="bs-muted">No matching records.</p>') +
+          '</div>',
+        '<span class="bs-count">' + rows.length + '</span>',
+      ) +
+      '</aside>'
+    );
+  }
+  function charContent(c) {
+    const appearance = asset(c.appearanceAssetId);
+    const html =
+      '<div class="bs-form">' +
+      title(c.name, c.id, 'cat') +
+      input('Display name', 'name', c.name) +
+      '<label class="bs-field"><span>Short description</span><textarea data-field="description" rows="3">' +
+      esc(c.description) +
+      '</textarea></label>' +
+      '<label class="bs-field"><span>Appearance asset</span><select data-field="appearanceAssetId">' +
+      optionList(s.draft.assets, c.appearanceAssetId) +
+      '</select></label>' +
+      '<label class="bs-field"><span>Default controller</span><select data-field="controllerId">' +
+      optionList(
+        [
+          { id: 'gardening', name: 'Gardening' },
+          { id: 'wait-after-talk', name: 'Wait after conversation' },
+        ],
+        c.controllerId,
+      ) +
+      '</select></label></div>';
+    return (
+      recordsSidebar('character', s.draft.characters, c.id) +
+      '<section class="bs-detail"><div class="bs-stage-heading"><div><span class="bs-kicker">Characters</span><h1>Character record</h1></div></div>' +
+      html +
+      '</section>' +
+      '<aside class="bs-inspector"><p class="bs-kicker">References</p>' +
+      section(
+        'Appearance',
+        ref(
+          'asset',
+          c.appearanceAssetId,
+          appearance?.name || c.appearanceAssetId,
+          'box',
+          c.appearanceAssetId,
+        ),
+      ) +
+      section('Placed in', recordUsage(c.id)) +
+      '</aside>'
+    );
+  }
+  function assetContent(a) {
+    return (
+      recordsSidebar('asset', s.draft.assets, a.id) +
+      '<section class="bs-map-center"><div class="bs-stage-heading"><div><span class="bs-kicker">Asset preview</span><h1>' +
+      esc(a.name) +
+      '</h1></div><span class="bs-type">' +
+      esc(a.type) +
+      '</span></div><div class="bs-preview" aria-label="3D asset preview"></div></section>' +
+      '<aside class="bs-inspector"><p class="bs-kicker">Asset inspector</p>' +
+      title(a.name, a.id, glyph(a.id)) +
+      section(
+        'Resource',
+        '<dl><dt>Type</dt><dd>' +
+          esc(a.type) +
+          '</dd><dt>Source path</dt><dd><code>' +
+          esc(a.source) +
+          '</code></dd><dt>Provenance</dt><dd>' +
+          esc(a.provenance || 'Unrecorded') +
+          '</dd></dl>',
+      ) +
+      section('Used by', recordUsage(a.id)) +
+      '</aside>'
+    );
+  }
+  function status() {
+    const d = dirty();
+    return (
+      '<span class="bs-status ' +
+      (d ? 'dirty' : '') +
+      '"><i></i>' +
+      (d ? 'Unsaved changes' : 'Saved to project') +
+      '</span>' +
+      button('save', busy ? 'Saving…' : 'Save changes', 'save', busy || !d ? 'disabled' : '') +
+      button('play', 'Play this map', 'play', 'class="bs-primary"')
+    );
+  }
+  function updateStatus() {
+    if (!notice && !diagnostics.length) root.querySelector('.bs-alert')?.remove();
+    root.querySelector('.bs-actions').innerHTML = status();
+    root.querySelector('[data-action="undo"]')?.toggleAttribute('disabled', !s.history.length);
+    root.querySelector('[data-action="redo"]')?.toggleAttribute('disabled', !s.future.length);
+  }
+  function render() {
+    if (closed) return;
+    const generation = ++epoch;
+    previewCleanup?.();
+    previewCleanup = null;
+    activeEdit = null;
+    const m = map(),
+      c = character(),
+      a = asset(s.assetId);
+    const missing = diagnostics.map((d) => (typeof d === 'string' ? d : d.owner + ' · ' + d.message));
+    if (notice) missing.unshift(notice);
+    root.innerHTML =
+      '<div class="bs"><div class="bs-command"><nav aria-label="Backstage tools">' +
+      Object.entries(modes)
+        .map(([k, [symbol, text]]) =>
+          button(
+            'tab',
+            text,
+            symbol,
+            'data-id="' +
+              k +
+              '" class="' +
+              (s.tab === k ? 'active' : '') +
+              '" aria-current="' +
+              (s.tab === k ? 'page' : 'false') +
+              '"',
+          ),
+        )
+        .join('') +
+      '</nav><div class="bs-actions">' +
+      status() +
+      '</div></div>' +
+      (missing.length ? '<div class="bs-alert" role="status">' + esc(missing.join(' • ')) + '</div>' : '') +
+      '<div class="bs-layout" ' +
+      (busy ? 'inert' : '') +
+      '>' +
+      (s.tab === 'maps' && m
+        ? mapsSidebar() + stage(m) + mapInspector()
+        : s.tab === 'characters' && c
+          ? charContent(c)
+          : s.tab === 'assets' && a
+            ? assetContent(a)
+            : '<p class="bs-muted">Record unavailable.</p>') +
+      '</div>' +
+      (modal
+        ? '<div class="bs-shade"><section class="bs-dialog" role="dialog" aria-modal="true" aria-label="Launch saved map"><span class="bs-kicker">Unsaved changes</span><h2>Play the saved map?</h2><p>Play opens the saved version of ' +
+          esc(m.name) +
+          '. Your pending edits will be here when you return.</p><div>' +
+          button('cancel', 'Keep editing') +
+          button('launch', 'Play saved map', 'play', 'class="bs-primary"') +
+          '</div></section></div>'
+        : '') +
+      '</div>';
+    if (s.tab === 'maps' && m) {
+      wireMap(root.querySelector('.bs-board'), {
+        map: m,
+        view: s.view,
+        select: (id) => act('select', id),
+        move: (id, pos) =>
+          edit(() => {
+            s.selectedId = id;
+            Object.assign(selected(), pos);
+          }),
+        redraw: render,
+      });
+    }
+    if (s.tab === 'assets' && a) {
+      const container = root.querySelector('.bs-preview');
+      import('../client/preview.js')
+        .then(async ({ mountPreview }) => {
+          if (generation !== epoch || closed) return;
+          const clean = await mountPreview(container, { asset: a, project: s.draft });
+          if (generation !== epoch || closed) clean?.();
+          else previewCleanup = clean;
+        })
+        .catch((error) => {
+          if (generation === epoch && !closed)
+            container.textContent = 'Could not preview ' + a.id + ' (' + a.source + '). ' + error.message;
+        });
+    }
+    if (modal) root.querySelector('[data-action="cancel"]').focus();
+  }
+  function goPlay(id) {
+    if (!map()) return;
+    const savedMap = find(s.base.maps, s.mapId);
+    if (id && ![...savedMap.placements, ...savedMap.spawns].some((p) => p.id === id)) {
+      notice = 'Save this placement to view it in Play.';
+      render();
+      return;
+    }
+    if (dirty()) {
+      modal = id || '@map';
+      menu = '';
+      render();
+    } else onPlay(s.mapId, id);
+  }
+  function focusObject(mapId, id) {
+    s.tab = 'maps';
+    s.mapId = mapId;
+    s.selectedId = id || undefined;
+    s.view = defaultCamera();
+    const p = selected();
+    if (p && p.characterId) s.view.overlays.spawns = true;
+    render();
+  }
+  async function act(action, id, el) {
+    const m = map();
+    if (busy) return;
+    if (action !== 'catalog' && action !== 'overlays') menu = '';
+    switch (action) {
+      case 'tab':
+        s.tab = id;
+        break;
+      case 'map':
+        focusObject(id, find(s.draft.maps, id)?.placements[0]?.id);
+        return;
+      case 'select':
+        s.selectedId = id;
+        if (selected()?.characterId) s.view.overlays.spawns = true;
+        break;
+      case 'character':
+        if (!find(s.draft.characters, id)) {
+          notice = 'Missing character reference: ' + id;
+          break;
+        }
+        s.tab = 'characters';
+        s.characterId = id;
+        break;
+      case 'asset':
+        if (!asset(id)) {
+          notice = 'Missing asset reference: ' + id;
+          break;
+        }
+        s.tab = 'assets';
+        s.assetId = id;
+        break;
+      case 'usage':
+        focusObject(el.dataset.map, id);
+        return;
+      case 'catalog':
+      case 'overlays':
+        menu = menu === action ? '' : action;
+        break;
+      case 'add': {
+        let i = 1,
+          key;
+        do {
+          key = id + '-' + String(i++).padStart(2, '0');
+        } while (find(items(), key));
+        const original = m.placements.findLast((p) => p.assetId === id);
+        const x = Math.max(-m.width / 2 + 1, Math.min(m.width / 2 - 1, (original?.x || 0) + 3 + i * 0.35));
+        const z = Math.max(-m.depth / 2 + 1, Math.min(m.depth / 2 - 1, (original?.z || 0) - 1));
+        edit(() => {
+          m.placements.push({
+            id: key,
+            assetId: id,
+            x: Math.round(x * 10) / 10,
+            z,
+            rotation: 0,
+            ...(id === 'flower-bed' ? { wet: false } : {}),
+          });
+          s.selectedId = key;
+        });
+        return;
+      }
+      case 'remove':
+        edit(() => {
+          const list = selected()?.characterId ? m.spawns : m.placements,
+            idx = list.findIndex((p) => p.id === s.selectedId);
+          if (idx >= 0) list.splice(idx, 1);
+          s.selectedId = items()[0]?.id;
+        });
+        return;
+      case 'undo':
+        backForward(false);
+        return;
+      case 'redo':
+        backForward(true);
+        return;
+      case 'pointer':
+      case 'pan':
+        s.view.tool = action === 'pan' ? 'pan' : 'select';
+        break;
+      case 'minus':
+      case 'plus':
+        s.view.zoom = Math.max(0.5, Math.min(5, s.view.zoom * (action === 'plus' ? 1.25 : 0.8)));
+        break;
+      case 'fit':
+        Object.assign(s.view, { cx: 0, cz: 0, zoom: 1 });
+        break;
+      case 'save': {
+        if (!dirty()) return;
+        const problems = validateProject(s.draft);
+        if (problems.length) {
+          notice = problems.map((p) => p.owner + ' · ' + p.message).join(' • ');
+          break;
+        }
+        busy = true;
+        render();
+        const writing = clone(s.draft);
+        try {
+          const result = await save(writing, s.revision);
+          s.base = writing;
+          s.revision = result?.revision;
+          diagnostics = result?.diagnostics || [];
+          notice = '';
+        } catch (error) {
+          notice = [error.message, ...(error.diagnostics || []).map((d) => d.owner + ' · ' + d.message)].join(
+            ' • ',
+          );
+        } finally {
+          busy = false;
+        }
+        break;
+      }
+      case 'play':
+        goPlay();
+        return;
+      case 'focus':
+        goPlay(s.selectedId);
+        return;
+      case 'launch': {
+        const focus = modal === '@map' ? undefined : modal;
+        modal = '';
+        onPlay(s.mapId, focus);
+        return;
+      }
+      case 'cancel':
+        modal = '';
+        break;
+      default:
+        return;
+    }
+    render();
+  }
+  function change(e) {
+    if (busy) return;
+    const t = e.target;
+    if (t.matches('[data-overlay]')) {
+      s.view.overlays[t.dataset.overlay] = t.checked;
+      render();
+      return;
+    }
+    if (!t.dataset.field) return;
+    const rec = s.tab === 'maps' ? selected() : character();
+    if (!rec) return;
+    const key = t.dataset.field;
+    const val = t.type === 'number' ? t.valueAsNumber : t.type === 'checkbox' ? t.checked : t.value;
+    if (rec[key] === val || (typeof val === 'number' && !Number.isFinite(val))) return;
+    if (activeEdit !== t) {
+      remember();
+      activeEdit = t;
+    }
+    rec[key] = val;
+    updateStatus();
+    if (s.tab === 'maps')
+      root.querySelector('.bs-board').innerHTML = drawMap(map(), s.draft, s.selectedId, s.view);
+    if (s.tab === 'characters' && key === 'name') {
+      root.querySelector('.bs-title h2').textContent = val;
+      const picked = root.querySelector('.bs-row.selected strong');
+      if (picked) picked.textContent = val;
+    }
+    if (t.tagName === 'SELECT') render();
+  }
+  function onClick(e) {
+    const el = e.target.closest('[data-action]');
+    if (el && root.contains(el)) act(el.dataset.action, el.dataset.id, el);
+  }
+  function onInput(e) {
+    if (e.target.type === 'search') {
+      s.search = e.target.value;
+      const node = root.querySelector('.bs-record-rows');
+      const temp = document.createElement('div');
+      temp.innerHTML = recordsSidebar('character', s.draft.characters, s.characterId);
+      node.replaceWith(temp.querySelector('.bs-record-rows'));
+      return;
+    }
+    change(e);
+  }
+  function onBlur(e) {
+    if (e.target.type === 'number' && e.target.dataset.field && e.target.value === '')
+      e.target.value = selected()?.[e.target.dataset.field] ?? '';
+    activeEdit = null;
+  }
+  function keys(e) {
+    if (modal) {
+      if (e.key === 'Escape') act('cancel');
+      if (e.key === 'Tab') {
+        const id = document.activeElement?.dataset.action;
+        e.preventDefault();
+        root.querySelector('[data-action="' + (id === 'cancel' ? 'launch' : 'cancel') + '"]').focus();
+      }
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      act('save');
+      return;
+    }
+    if (e.target.matches?.('input,textarea,select')) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      act(e.shiftKey ? 'redo' : 'undo');
+    }
+    if (e.key === 'Escape' && menu) {
+      menu = '';
+      render();
+    }
+  }
+  const abort = new AbortController();
+  for (const [event, fn] of [
+    ['click', onClick],
+    ['input', onInput],
+    ['change', change],
+    ['focusout', onBlur],
+  ])
+    root.addEventListener(event, fn, { signal: abort.signal });
+  document.addEventListener('keydown', keys, { signal: abort.signal });
+  window.addEventListener(
+    'beforeunload',
+    (e) => {
+      if (dirty()) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    },
+    { signal: abort.signal },
+  );
+  s.launchSaved = () => goPlay();
+  render();
+  return () => {
+    closed = true;
+    ++epoch;
+    abort.abort();
+    previewCleanup?.();
+    delete s.launchSaved;
+  };
+}

@@ -1,0 +1,24 @@
+{
+  "name": "agent-crossing",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node app/host.js",
+    "play": "node app/host.js --open /play",
+    "backstage": "node app/host.js --open /backstage",
+    "test": "node --test tests/*.test.js",
+    "trace": "node app/trace.js"
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "5.3.0",
+    "@fontsource/dm-serif-text": "5.3.0",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.2"
+  }
+}

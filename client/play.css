@@ -1,0 +1,234 @@
+.play-pane {
+  height: calc(100dvh - 62px);
+  position: relative;
+  overflow: hidden;
+  background: #aecb99;
+  color: #293f2e;
+}
+.play-pane .world-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: 0;
+}
+.play-hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  font-family: var(--sans);
+}
+.play-hud button {
+  pointer-events: auto;
+}
+.plaza-sign {
+  position: absolute;
+  left: clamp(16px, 2.8vw, 46px);
+  top: clamp(15px, 3.5vh, 33px);
+  border-radius: 18px;
+  padding: 11px 20px 12px 12px;
+  background: #fffcedf2;
+  box-shadow: 0 4px 14px #32472c18;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.plaza-sign h1 {
+  font: 400 clamp(22px, 2.4vw, 35px)/1 var(--serif);
+  letter-spacing: -1px;
+  margin: 0;
+}
+.plaza-sign .sun {
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: #f6d98d;
+  color: #986925;
+  width: 38px;
+  height: 38px;
+}
+.sun svg {
+  width: 26px;
+  height: 26px;
+}
+.hud-actions {
+  position: absolute;
+  right: clamp(16px, 2.8vw, 46px);
+  top: clamp(15px, 3.5vh, 33px);
+  display: flex;
+  gap: 7px;
+}
+.hud-actions button,
+.speak-prompt,
+.conversation button {
+  border: 1px solid #c6cdb2;
+  background: #fffcedf2;
+  color: #354a37;
+  border-radius: 24px;
+  font: 650 13px var(--sans);
+  padding: 9px 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.hud-actions svg {
+  width: 16px;
+  height: 16px;
+}
+.activity-card {
+  position: absolute;
+  left: clamp(16px, 2.8vw, 46px);
+  bottom: clamp(15px, 3.5vh, 33px);
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  background: #fffcf0f5;
+  border: 1px solid #e3e4ce;
+  border-radius: 17px;
+  padding: 12px 19px 12px 13px;
+  box-shadow: 0 3px 13px #5264401f;
+}
+.activity-card .resident-icon {
+  background: #e7ead5;
+  border-radius: 12px;
+  width: 39px;
+  height: 39px;
+  display: grid;
+  place-items: center;
+  color: #678359;
+}
+.resident-icon svg {
+  width: 24px;
+  height: 24px;
+}
+.activity-card strong {
+  display: block;
+  font: 600 15px var(--sans);
+}
+.activity-value {
+  font: 500 12px var(--sans);
+  color: #5f705b;
+  margin-top: 2px;
+}
+.world-help {
+  position: absolute;
+  right: clamp(16px, 2.8vw, 46px);
+  bottom: clamp(15px, 3.5vh, 33px);
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  background: #344d37e8;
+  border-radius: 24px;
+  padding: 10px 16px;
+  color: #fffcea;
+  font: 550 12px var(--sans);
+}
+.world-help span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.play-hud kbd {
+  font: 600 10px var(--sans);
+  border: 1px solid #d0d6bb88;
+  border-radius: 4px;
+  padding: 2px 4px;
+  min-width: 18px;
+  text-align: center;
+}
+.speak-prompt {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  background: #fffcf2;
+  padding: 6px 11px;
+  box-shadow: 0 3px 5px #384e3629;
+  white-space: nowrap;
+}
+.speak-prompt:after {
+  content: '';
+  position: absolute;
+  bottom: -5px;
+  left: calc(50% - 6px);
+  width: 10px;
+  height: 10px;
+  background: #fffcf2;
+  transform: rotate(45deg);
+}
+.play-hud [hidden] {
+  display: none !important;
+}
+.conversation {
+  position: absolute;
+  bottom: 6%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(500px, 88%);
+  background: #fffbee;
+  border: 2px solid #f2e9ce;
+  border-radius: 22px;
+  box-shadow: 0 8px 30px #3f522c22;
+  padding: 23px 26px 16px;
+  pointer-events: auto;
+}
+.conversation strong {
+  position: absolute;
+  left: 23px;
+  top: -16px;
+  background: #587858;
+  color: #fff9e9;
+  font: 650 14px var(--sans);
+  padding: 6px 15px;
+  border-radius: 14px;
+}
+.conversation p {
+  font: 400 21px/1.35 var(--serif);
+  margin: 6px 0 12px;
+}
+.conversation button {
+  padding: 6px 12px;
+  float: right;
+  background: #e4ead6;
+}
+.trace-panel {
+  position: absolute;
+  right: 2.8vw;
+  top: 92px;
+  max-height: 57vh;
+  width: min(470px, 94%);
+  overflow: auto;
+  background: #243d31f5;
+  color: #f7f6d9;
+  pointer-events: auto;
+  white-space: pre-wrap;
+  padding: 15px;
+  font: 11px/1.5 monospace;
+  border-radius: 12px;
+}
+@media (max-width: 640px) {
+  .world-help {
+    bottom: 92px;
+    right: 12px;
+    gap: 7px;
+    padding: 7px 10px;
+  }
+  .plaza-sign {
+    padding: 8px;
+    gap: 7px;
+  }
+  .hud-actions {
+    right: 10px;
+  }
+  .hud-actions button {
+    padding: 7px 8px;
+  }
+  .sun {
+    width: 28px !important;
+    height: 28px !important;
+  }
+  .conversation {
+    bottom: 43px;
+  }
+  .play-hud:has(.conversation:not([hidden])) .activity-card,
+  .play-hud:has(.conversation:not([hidden])) .world-help {
+    display: none;
+  }
+}
