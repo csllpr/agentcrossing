@@ -28,7 +28,10 @@ export function gameApi(store, projectFile, root) {
         a.recipe = JSON.parse(await readFile(resolve(root, a.source), 'utf8'));
       }),
     );
-    if (template.starterKit) project.maps.find(m => m.id === template.mapId).player.starterKit = structuredClone(template.starterKit);
+    if (template.starterKit)
+      project.maps.find((m) => m.id === template.mapId).player.starterKit = structuredClone(
+        template.starterKit,
+      );
     const world = createWorld(project, template.mapId, template.startId);
     if (Number.isFinite(request.minutes)) world.clock.setTime(request.minutes);
     if ([0, 1, 60, 600, 3600].includes(request.scale)) world.clock.setScale(request.scale);

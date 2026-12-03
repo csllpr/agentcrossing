@@ -41,11 +41,15 @@ async function route() {
   try {
     const query = new URLSearchParams(location.search);
     const slotId = mode === 'play' && query.get('slot');
+    const modeLabel = document.querySelector('[data-mode="play"] span');
+    modeLabel.textContent = slotId ? 'Playing' : 'Playtest';
     const slot = slotId ? await gameRequest('/' + encodeURIComponent(slotId)) : null;
-    const saved = slot ? { project: slot.game.project } : await readSaved().catch(error => {
-      if (mode !== 'games') throw error;
-      return {project: {maps:[], characters:[]}, templateError: error.message};
-    });
+    const saved = slot
+      ? { project: slot.game.project }
+      : await readSaved().catch((error) => {
+          if (mode !== 'games') throw error;
+          return { project: { maps: [], characters: [] }, templateError: error.message };
+        });
     if (token !== generation) return;
     current = saved;
     const { project, diagnostics } = saved;

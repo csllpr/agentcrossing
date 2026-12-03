@@ -1,3 +1,4 @@
+import { itemIconURL } from '../client/item-icons.js';
 import { recordEditors } from './kit-records.js';
 import { worldTemplates } from '../content/templates.js';
 import { lifeItems, lifeRecipes, lifeStations, starterStock } from '../content/living.js';
@@ -44,9 +45,11 @@ export function gameKits(project, map, selected) {
       if (item.actions?.length) uses.push('Actions: ' + item.actions.join(', '));
       if (item.appearanceAssetId) uses.push('Model: ' + item.appearanceAssetId);
       if (Object.hasOwn({ ...starterStock, ...kit.stock }, item.id)) uses.push('Market stock');
+      const image = itemIconURL(item);
       return (
         '<li>' +
-        esc(item.icon + ' ' + item.name) +
+        (image ? '<img class="item-icon" alt="" src="' + image + '">' : esc(item.icon) + ' ') +
+        esc(item.name) +
         '<small>' +
         esc([item.id, ...uses].join(' · ')) +
         '</small></li>'
@@ -68,7 +71,10 @@ export function gameKits(project, map, selected) {
       )
       .join('') +
     '</select></label></header><div class="kit-columns"><section><h2>Starting conditions</h2>' +
-    recordEditors(project, map, selected) + '<details class="kit-editor"><summary>Project records</summary>' + controls + '</details>' +
+    recordEditors(project, map, selected) +
+    '<details class="kit-editor"><summary>Project records</summary>' +
+    controls +
+    '</details>' +
     townKitInspector(map) +
     '</section><section><h2>Items and usages</h2><ul>' +
     records +

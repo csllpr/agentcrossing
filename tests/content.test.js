@@ -90,16 +90,24 @@ test('malformed record fields produce diagnostics', () => {
   assert.ok(issues.length >= 4);
 });
 
-test('template revisions can author distinct arrival kits on the same map', async t => {
+test('template revisions can author distinct arrival kits on the same map', async (t) => {
   const { store } = await fixture(t);
   const { project, revision } = await store.load();
-  const base = { name:'Field school', description:'Arrive with a rod.', mapId:'garden-plaza', preview:'garden-plaza' };
-  project.templates = [{...base,id:'field-school',starterKit:['rod','bait']}, {...base,id:'empty-handed',starterKit:[]}];
-  await store.save(project,revision);
-  assert.deepEqual((await store.load()).project.templates,project.templates);
+  const base = {
+    name: 'Field school',
+    description: 'Arrive with a rod.',
+    mapId: 'garden-plaza',
+    preview: 'garden-plaza',
+  };
+  project.templates = [
+    { ...base, id: 'field-school', starterKit: ['rod', 'bait'] },
+    { ...base, id: 'empty-handed', starterKit: [] },
+  ];
+  await store.save(project, revision);
+  assert.deepEqual((await store.load()).project.templates, project.templates);
   project.templates[0].starterKit = ['missing-tool'];
   project.templates[1].startId = 'missing-district';
   const issues = validateProject(project);
-  assert.ok(issues.some(i=>i.owner === 'field-school/player'));
-  assert.ok(issues.some(i=>i.owner === 'empty-handed'));
+  assert.ok(issues.some((i) => i.owner === 'field-school/player'));
+  assert.ok(issues.some((i) => i.owner === 'empty-handed'));
 });

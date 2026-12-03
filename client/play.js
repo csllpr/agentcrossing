@@ -1,3 +1,4 @@
+import { marketService } from './market-service.js';
 import { createLivingView } from './living-models.js';
 import { createTownLifeView } from './town-life-view.js';
 import { formatTime } from '../sim/day-clock.js';
@@ -123,6 +124,7 @@ export async function mountPlay(
       disposeTree(view.drops);
     }
   });
+  const updateMarket = marketService(scene, world);
   const focus =
     world.placements.find((p) => p.id === focusId) ||
     map.terrain?.features.find((f) => f.id === focusId) ||
@@ -264,7 +266,10 @@ export async function mountPlay(
     },
     onTestSound: () => audio.preview(),
   });
-  guide = mountFieldGuide(root, ui, world, project, clearInput, onSaveQuit);
+  guide = mountFieldGuide(root, ui, world, project, clearInput, onSaveQuit, (target) => {
+    const base = world.player.location === 'outdoors' ? surface(target).height : world.player.y;
+    firstPerson.frameTarget(target, base + (target.kind === 'balloon' ? 1.9 : 0.75));
+  });
   if (persistent) q('.restart').hidden = true;
   applyPreferences(preferences, 'initial');
   listen(root, 'pointerdown', (e) => {
@@ -570,6 +575,7 @@ export async function mountPlay(
       }
     }
     livingView.update(camera === firstPerson.camera);
+    updateMarket();
     townView.update();
     renderer.render(livingView.underwaterScene || scene, camera);
     raf = requestAnimationFrame(frame);

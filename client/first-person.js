@@ -126,6 +126,14 @@ export function createFirstPerson(canvas, world, blocked) {
 
   return {
     camera,
+    frameTarget(point, height) {
+      if (!active || world.conversationResident) return;
+      const dx = point.x - world.player.x,
+        dz = point.z - world.player.z;
+      yaw = Math.atan2(dx, dz);
+      pitch = clampPitch(Math.atan2(height - world.player.y - EYE_HEIGHT, Math.max(0.3, Math.hypot(dx, dz))));
+      update();
+    },
     setActive,
     input,
     update,

@@ -14,27 +14,31 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const temp = await mkdtemp(join(tmpdir(), 'crossing-life-'));
 const file = join(temp, 'project.json');
-await copyFile(join(root,'content/data/project.json'), file);
+await copyFile(join(root, 'content/data/project.json'), file);
 const host = spawn(process.execPath, ['app/host.js'], {
-  cwd: root, env: {...process.env, PORT:0, AGENT_CROSSING_PROJECT:file, AGENT_CROSSING_SLOTS:join(temp,'slots')},
-  stdio:['ignore','pipe','inherit'],
+  cwd: root,
+  env: { ...process.env, PORT: 0, AGENT_CROSSING_PROJECT: file, AGENT_CROSSING_SLOTS: join(temp, 'slots') },
+  stdio: ['ignore', 'pipe', 'inherit'],
 });
 let browser;
 try {
-  const message = (await Promise.race([once(host.stdout,'data'),once(host,'exit')]))[0];
+  const message = (await Promise.race([once(host.stdout, 'data'), once(host, 'exit')]))[0];
   const url = String(message).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
-  browser = await chromium.launch({channel:'chrome',headless:process.env.HEADLESS === '1'});
-  const page = await browser.newPage({viewport:{width:1280,height:800}});
+  browser = await chromium.launch({ channel: 'chrome', headless: process.env.HEADLESS === '1' });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const errors = [];
-  page.on('pageerror', e => errors.push(e.message));
-  const button = name => page.getByRole('button',{name,exact:true});
-  const guide = page.getByRole('dialog',{name:'Town notebook'});
+  page.on('pageerror', (e) => errors.push(e.message));
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  const guide = page.getByRole('dialog', { name: 'Town notebook' });
   const stats = () => page.evaluate(() => window.__playStats.snapshot());
   let mapId;
-  const capture = async name => {
+  const capture = async (name) => {
     if (!process.env.CROSSING_CAPTURES) return;
-    await mkdir(process.env.CROSSING_CAPTURES,{recursive:true});
-    await page.screenshot({path:join(process.env.CROSSING_CAPTURES,mapId+'-'+name+'.jpg'),quality:84});
+    await mkdir(process.env.CROSSING_CAPTURES, { recursive: true });
+    await page.screenshot({
+      path: join(process.env.CROSSING_CAPTURES, mapId + '-' + name + '.jpg'),
+      quality: 84,
+    });
   };
   async function notebook() {
     await button('Notebook').click();

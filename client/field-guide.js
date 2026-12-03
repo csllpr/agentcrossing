@@ -1,3 +1,4 @@
+import { itemIcon } from './item-icons.js';
 import { formatTime } from '../sim/day-clock.js';
 
 const el = (tag, text, className) => {
@@ -134,6 +135,41 @@ export function mountFieldGuide(root, ui, world, project, clearInput, saveQuit, 
         body.append(el('p', words(f.item) + ' · ' + f.status));
       for (const m of account?.mail || [])
         body.append(el('p', m.body || m.text || m.message || m.subject || words(m.item)));
+      const purchases = world.living.state.orders.filter((order) => order.owner === actor.id);
+      if (purchases.length) body.append(el('h3', 'Market orders'));
+      for (const order of purchases)
+        body.append(
+          el(
+            'p',
+            itemName(order.itemId) +
+              ' · ' +
+              (order.due <= world.time
+                ? 'Ready for pickup'
+                : 'Due in ' + Math.ceil(order.due - world.time) + ' seconds'),
+          ),
+        );
+      const receipts = world.living.state.ledger
+        .filter((entry) => entry.actorId === actor.id)
+        .slice(-12)
+        .reverse();
+      if (receipts.length) body.append(el('h3', 'Recent receipts'));
+      for (const r of receipts)
+        body.append(
+          el(
+            'p',
+            'Day ' +
+              r.day +
+              ' · ' +
+              words(r.type) +
+              ' · ' +
+              itemName(r.itemId) +
+              ' · ' +
+              (r.coins > 0 ? '+' : '') +
+              r.coins +
+              ' coins · Balance ' +
+              r.balance,
+          ),
+        );
       return;
     }
     if (tab === 'Pockets') {
@@ -143,19 +179,16 @@ export function mountFieldGuide(root, ui, world, project, clearInput, saveQuit, 
       );
       for (const item of account?.pockets || []) {
         const id = item.definitionId;
-        body.append(
-          el(
-            'div',
-            (catalog[id]?.icon || '•') +
-              '  ' +
-              itemName(id) +
-              ' ×' +
-              item.count +
-              (item.durability == null ? '' : ' · ' + item.durability + ' uses') +
-              (account.held === item.id ? ' · Equipped' : ''),
-            'pocket-row',
-          ),
+        const row = el('div', undefined, 'pocket-row');
+        row.append(
+          itemIcon(catalog[id]),
+          itemName(id) +
+            ' ×' +
+            item.count +
+            (item.durability == null ? '' : ' · ' + item.durability + ' uses') +
+            (account.held === item.id ? ' · Equipped' : ''),
         );
+        body.append(row);
       }
       return;
     }
@@ -178,6 +211,21 @@ export function mountFieldGuide(root, ui, world, project, clearInput, saveQuit, 
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(action);
     }
+    if ([...groups.values()].reduce((n, rows) => n + rows.length, 0) > 20) {
+      const search = el('input');
+      search.type = 'search';
+      search.placeholder = 'Find an action or item';
+      search.setAttribute('aria-label', search.placeholder);
+      search.oninput = () => {
+        for (const group of body.querySelectorAll('.guide-actions')) {
+          const buttons = group.querySelectorAll('button');
+          for (const b of buttons)
+            b.hidden = !b.textContent.toLowerCase().includes(search.value.toLowerCase());
+          group.hidden = [...buttons].every((b) => b.hidden);
+        }
+      };
+      body.append(search);
+    }
     const ordered = [...groups].sort(
       ([a], [b]) => Number(a === 'life:pockets') - Number(b === 'life:pockets'),
     );
@@ -188,6 +236,10 @@ export function mountFieldGuide(root, ui, world, project, clearInput, saveQuit, 
           'h3',
           targets.get(id) ||
             (id === 'life:pockets' ? 'Pockets' : null) ||
+            (id.startsWith('town/self/') ? 'Movement and furnishings' : null) ||
+            (id.startsWith('life:person-') && world.actor(id.slice(12))
+              ? displayName(world.actor(id.slice(12)))
+              : null) ||
             (id === actor.id ? 'Personal actions' : words(id)),
         ),
       );
@@ -203,6 +255,8 @@ export function mountFieldGuide(root, ui, world, project, clearInput, saveQuit, 
           dialog.close();
           notify(displayName(actor) + ' · ' + reason);
         });
+        if (action.available === false && action.requiredTool)
+          b.title = 'Requires ' + itemName(action.requiredTool);
         b.dataset.verb = action.type;
         b.dataset.target = id;
         group.append(b);
@@ -245,7 +299,9 @@ export function mountFieldGuide(root, ui, world, project, clearInput, saveQuit, 
       'swing',
       'beachcomb',
     ];
-    nearby = priorities.map((type) => actions.find((a) => a.type === type)).find(Boolean);
+    nearby = priorities
+      .map((type) => actions.find((a) => a.type === type && a.available !== false))
+      .find(Boolean);
     quick.hidden = !nearby;
     if (nearby) {
       const caption = 'X · ' + nearby.label;

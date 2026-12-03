@@ -568,3 +568,12 @@
   font: 650 13px var(--sans);
   max-width: 55vw;
 }
+.field-guide input[type='search'] {
+  display: block;
+  width: 100%;
+  margin: 10px 0;
+  padding: 8px 12px;
+  border: 1px solid #b9c6b1;
+  border-radius: 8px;
+  background: #fffdf8;
+}
