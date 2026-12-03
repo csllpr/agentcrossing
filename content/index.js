@@ -1,3 +1,4 @@
+import { validateTemplates } from './templates.js';
 import { BODY_RADIUS, validateTerrain } from './terrain.js';
 
 // All project references are stable IDs. Array order is purely presentational.
@@ -104,6 +105,7 @@ export function validateProject(project) {
         report(s.id, 'targetId must reference a flower bed on this map (' + s.targetId + ').');
     }
   }
+  if (project) validateTemplates(project, report);
   return issues;
 }
 
