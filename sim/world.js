@@ -1,15 +1,18 @@
-import { createDayClock } from './day-clock.js';
+import { validateSnapshot } from './world-snapshot.js';
+import { createDayClock, DAY_MINUTES } from './day-clock.js';
 import { createNavigation, distance, heading, TALK_RANGE, WATER_RANGE } from './spatial.js';
 
 const WALK_SPEED = 0.56;
 const PLAYER_SPEED = 3.15;
 const WATER_SECONDS = 2.3;
+const success = (reason) => ({ ok: true, reason });
+const reject = (reason) => ({ ok: false, reason });
 
 export function createWorld(project, mapId, startId) {
   const source = project.maps.find((m) => m.id === mapId);
   if (!source) throw new Error('Unknown map ' + mapId);
   const map = structuredClone(source);
-  const nav = createNavigation(map, project.assets);
+  let nav = createNavigation(map, project.assets);
   if (startId != null) {
     const start = map.testStarts?.find((s) => s.id === startId);
     if (!start) throw new Error('Unknown test start on ' + map.name + ': ' + startId);
@@ -17,46 +20,39 @@ export function createWorld(project, mapId, startId) {
       throw new Error(start.name + ' is blocked. Move the test start in Backstage.');
     Object.assign(map.player, { x: start.x, z: start.z, rotation: start.rotation });
   }
-  const residents = map.spawns.map((spawn) => ({
-    ...spawn,
-    y: nav.heightAt(spawn),
-    mode: 'idle',
-    progress: 0,
-    opportunity: null,
-    lastOutcome: null,
-  }));
+
+  function actorState(record) {
+    return { ...record, y: nav.heightAt(record), location: 'outdoors', mode: 'idle', progress: 0, lastOutcome: null };
+  }
+  const residents = map.spawns.map((spawn) => {
+    const assignment = spawn.assignment ?? (spawn.targetId ? { type: 'water', targetId: spawn.targetId } : null);
+    return { ...actorState(spawn), assignment, targetId: assignment?.targetId, opportunity: null };
+  });
   const resident = residents[0] || null;
-  const activity = new Map(residents.map((r) => [r.id, { path: [], retry: false }]));
-  const player = { ...map.player, y: nav.heightAt(map.player), moving: false };
+  const residentListeners = new Set();
+  const player = { ...actorState(map.player), id: 'player', moving: false };
+  const actors = [player, ...residents];
+  const activity = new Map(actors.map((r) => [r.id, { path: [], retry: false }]));
   const listeners = new Set();
   let token = 0;
   let active = false;
+  let restored = false;
+  let calendarMinute = null;
   let conversation = null;
   const world = {
-    map,
-    placements: map.placements,
-    residents,
-    resident,
-    player,
-    time: 0,
-    trace: [],
-    get opportunity() {
-      return resident?.opportunity ?? null;
+    map, placements: map.placements, residents, resident, player,
+    actor: (id) => actors.find((r) => r.id === id),
+    time: 0, day: 1, trace: [],
+    get opportunity() { return resident?.opportunity ?? null; },
+    get lastOutcome() { return resident?.lastOutcome ?? null; },
+    get conversationResident() { return conversation; },
+    talkCandidate, record, propose, step, canTalk, talk, dismiss, targetDistance,
+    actions, request, inviteAction, distanceTo, navigation, targets, refreshNavigation, approach,
+    snapshot, restore, settleResident,
+    onResident(fn) {
+      residentListeners.add(fn);
+      return () => residentListeners.delete(fn);
     },
-    get lastOutcome() {
-      return resident?.lastOutcome ?? null;
-    },
-    get conversationResident() {
-      return conversation;
-    },
-    talkCandidate,
-    record,
-    propose,
-    step,
-    canTalk,
-    talk,
-    dismiss,
-    targetDistance,
     onOpportunity(fn) {
       listeners.add(fn);
       return () => listeners.delete(fn);
@@ -64,12 +60,52 @@ export function createWorld(project, mapId, startId) {
     start() {
       if (active) return;
       active = true;
-      for (const r of residents) trigger(r, 'spawn');
+      for (const r of residents) {
+        if (!restored || r.mode === 'idle' || r.mode === 'talking') trigger(r, restored ? 'restore' : 'spawn');
+      }
     },
   };
-
   world.clock = createDayClock(() => world.time);
 
+  function settleResident(spawn) {
+    if (!spawn?.id || world.actor(spawn.id)) throw new Error('Resident needs a new ID');
+    if (!project.characters?.some((c) => c.id === spawn.characterId)) throw new Error('Unknown resident character');
+    if (![spawn.x,spawn.z,spawn.rotation].every(Number.isFinite)) throw new Error('Invalid resident arrival');
+    const r = { ...actorState(spawn), location: spawn.location ?? 'outdoors', settled: true, opportunity: null };
+    r.y = navigation(r).heightAt(r);
+    residents.push(r);
+    actors.push(r);
+    activity.set(r.id,{ path: [], retry: false });
+    world.living?.addActor(r);
+    for (const fn of residentListeners) fn(r);
+    if (active) trigger(r, 'spawn');
+    return r;
+  }
+  function providers() { return [world.living, world.town].filter(Boolean); }
+  function navigation(actor) { return world.town?.navigation(actor) ?? nav; }
+  function refreshNavigation() {
+    nav = createNavigation(map, project.assets, world.town?.obstacles('outdoors') ?? []);
+  }
+  function targets(actor) {
+    return [...(actor.location === 'outdoors' ? world.placements : []),
+      ...providers().flatMap((p) => p.targets?.(actor) ?? [])];
+  }
+  function targetBox(actor, targetId) {
+    const known = navigation(actor).getBox?.(targetId);
+    if (known) return known;
+    const item = targets(actor).find((t) => t.id === targetId);
+    if (!item) return null;
+    const radians = (item.rotation ?? 0) * Math.PI / 180;
+    return { ...item, hx: (item.width ?? 0) / 2, hz: (item.depth ?? 0) / 2, sin: Math.sin(radians), cos: Math.cos(radians) };
+  }
+  function distanceTo(actor, targetId) {
+    const box = targetBox(actor, targetId);
+    return box ? navigation(actor).targetDistance(actor, box) : Infinity;
+  }
+  function targetDistance(id = resident?.id) {
+    const r = world.actor(id);
+    return r ? distanceTo(r, r.targetId) : Infinity;
+  }
   function record(kind, data) {
     world.trace.push({ time: Number(world.time.toFixed(3)), kind, ...structuredClone(data) });
     if (world.trace.length > 256) world.trace.shift();
@@ -83,41 +119,40 @@ export function createWorld(project, mapId, startId) {
   }
   function outcome(r, status, reason, action) {
     r.lastOutcome = { status, reason, action };
-    record('outcome', { residentId: r.id, ...r.lastOutcome });
-  }
-  function targetDistance(id = resident?.id) {
-    const r = residents.find((r) => r.id === id);
-    const box = nav.getBox(r?.targetId);
-    return box ? nav.targetDistance(r, box) : Infinity;
+    record('outcome', { actorId: r.id, ...(r !== player && { residentId: r.id }), ...r.lastOutcome });
   }
   function talkCandidate(id) {
     if (conversation) return null;
-    let closest = null,
-      limit = TALK_RANGE;
+    let closest = null, limit = TALK_RANGE;
     for (const r of residents) {
-      if (id !== undefined && r.id !== id) continue;
+      if ((id !== undefined && r.id !== id) || r.location !== player.location) continue;
       const range = Math.hypot(distance(r, player), r.y - player.y);
-      if (range <= limit && nav.terrainConnected(r, player)) {
+      if (range <= limit && navigation(r).terrainConnected(r, player)) {
         closest = r;
         limit = range;
       }
     }
     return closest;
   }
-  function canTalk(id) {
-    return talkCandidate(id) !== null;
+  function canTalk(id) { return talkCandidate(id) !== null; }
+  function stop(r, reason) {
+    if (['walking', 'watering'].includes(r.mode)) outcome(r, 'interrupted', reason, r.mode);
+    activity.get(r.id).path = [];
+    r.mode = 'idle';
+    r.progress = 0;
+    delete r.actionTarget;
+    delete r.activeTool;
   }
   function talk(id) {
     const r = talkCandidate(id);
     if (!r) return false;
     conversation = r;
-    const interrupted = r.mode;
-    activity.get(r.id).path = [];
+    stop(r, 'Player spoke within interaction range');
+    stop(player, 'Started a conversation');
     player.moving = false;
     r.mode = 'talking';
     r.rotation = heading(r, player);
     player.rotation = heading(player, r);
-    outcome(r, 'interrupted', 'Player spoke within interaction range', interrupted);
     trigger(r, 'interruption');
     return true;
   }
@@ -130,72 +165,127 @@ export function createWorld(project, mapId, startId) {
     trigger(r, 'dismissal');
     return true;
   }
-
-  // Each opportunity accepts at most one proposal. Conversation, arrival and
-  // completion issue fresh tokens even while a controller promise is pending.
+  function approach(actor, targetId) {
+    const box = targetBox(actor, targetId);
+    const path = box && navigation(actor).route(actor, box);
+    if (!path?.length) return reject('No reachable edge of target');
+    activity.get(actor.id).path = path;
+    actor.actionTarget = targetId;
+    actor.mode = 'walking';
+    return success('Walking to ' + targetId);
+  }
+  function equipped(actor) {
+    if (world.living) return world.living.equipped(actor);
+    return actor.toolAssetId ? { id: actor.id + '-tool', definitionId: actor.toolAssetId } : null;
+  }
+  function water(actor, action) {
+    const bed = world.placements.find((p) => p.id === action.targetId && p.assetId === 'flower-bed');
+    if (!bed) return reject('Invalid flower target');
+    if (bed.wet) return reject('Bed already watered');
+    if (actor.location !== 'outdoors' || distanceTo(actor, bed.id) > WATER_RANGE)
+      return reject('Flower bed outside watering range');
+    const tool = equipped(actor);
+    if (tool?.durability === 0) return reject('The watering can broke. Equip a working can');
+    if (tool?.definitionId !== 'watering-can' || (action.itemId && action.itemId !== tool.id))
+      return reject('Equip an owned watering can');
+    if (actors.some((r) => r.mode === 'watering' && r.actionTarget === bed.id))
+      return reject('Another resident or player is watering this bed');
+    actor.actionTarget = bed.id;
+    actor.activeTool = tool.id;
+    actor.rotation = heading(actor, bed);
+    actor.progress = 0;
+    actor.mode = 'watering';
+    return success('Watering the flowers');
+  }
+  function actions(id) {
+    const actor = world.actor(id);
+    if (!actor) return [];
+    if (actor.mode === 'watering' || actor.mode === 'walking' && actor === player)
+      return [{ type: 'cancel', label: 'Stop ' + actor.mode }];
+    const result = [];
+    if (actor.location === 'outdoors' && equipped(actor)?.definitionId === 'watering-can') {
+      for (const p of world.placements) {
+        if (p.assetId === 'flower-bed' && !p.wet && distanceTo(actor, p.id) <= WATER_RANGE)
+          result.push({ type: 'water', targetId: p.id, itemId: equipped(actor).id, label: 'Water flowers' });
+      }
+    }
+    return result.concat(...providers().map((provider) => provider.actions(actor)));
+  }
+  function execute(actor, action) {
+    const type = action?.type;
+    if (!type) return reject('Choose an action');
+    if (type === 'cancel') {
+      if (!['walking','watering'].includes(actor.mode)) return reject('No active task');
+      stop(actor, 'Stopped the activity');
+      return success('Activity stopped');
+    }
+    if (actor.mode === 'watering' || actor.mode === 'walking') return reject('Finish or stop the current activity');
+    if (type === 'listen') return actor.mode === 'talking' ? success('Listening') : reject('No conversation');
+    if (type === 'talk') return talk(actor === player ? action.targetId : actor.id) ? success('Conversation started') : reject('Come closer to talk');
+    if (type === 'wait') {
+      if (actor.mode === 'talking') return reject('In conversation');
+      actor.mode = 'waiting';
+      return success('Waiting');
+    }
+    // Social transactions (including delivery and gifts) may use the open conversation.
+    if (actor.mode === 'talking' && !providers().some((p) => p.actions(actor).some((a) => a.type === type)))
+      return reject('In conversation');
+    if (type === 'walk') return approach(actor, action.targetId);
+    if (type === 'water' && world.placements.some((p) => p.id === action.targetId && p.assetId === 'flower-bed'))
+      return water(actor, action);
+    for (const provider of providers()) {
+      const result = provider.request(actor, action);
+      if (result) return result;
+    }
+    return type === 'water' ? reject('Invalid flower target') : reject('Unknown action');
+  }
+  function request(id, action) {
+    const actor = world.actor(id);
+    if (!actor) return reject('Unknown actor');
+    const result = execute(actor, action);
+    const pending = ['walk', 'water'].includes(action?.type) && ['walking', 'watering'].includes(actor.mode);
+    outcome(actor, result.ok ? pending ? 'accepted' : 'completed' : 'rejected', result.reason, action?.type);
+    return result;
+  }
+  function inviteAction(id, action) {
+    const actor = residents.find((r) => r.id === id);
+    if (!actor || actor.location !== player.location || distance(actor,player) > TALK_RANGE ||
+      !navigation(actor).terrainConnected(actor,player)) return reject('Come closer to the resident');
+    if (!action || !actions(id).some((a) => a.type === action.type && a.targetId === action.targetId))
+      return reject('That activity is unavailable here');
+    actor.invitation = structuredClone(action);
+    trigger(actor, 'invitation');
+    return actor.opportunity || !actor.lastOutcome ? success('Invited the resident') :
+      { ok: actor.lastOutcome.status !== 'rejected', reason: actor.lastOutcome.reason };
+  }
   function propose(opportunityToken, action, residentId) {
-    const r =
-      residentId === undefined
-        ? residents.find((actor) => actor.opportunity?.token === opportunityToken)
-        : residents.find((actor) => actor.id === residentId);
+    const r = residentId === undefined ? residents.find((a) => a.opportunity?.token === opportunityToken) : world.actor(residentId);
     if (!r?.opportunity || r.opportunity.token !== opportunityToken) {
-      record('stale', {
-        residentId: residentId ?? r?.id,
-        token: opportunityToken,
-        action,
-        reason: 'Opportunity has changed',
-      });
+      record('stale', { residentId: residentId ?? r?.id, token: opportunityToken, action, reason: 'Opportunity has changed' });
       return false;
     }
     r.opportunity = null;
-    const state = activity.get(r.id);
-    const type = action?.type;
-    function reject(reason) {
-      outcome(r, 'rejected', reason, type ?? 'unknown');
-      state.retry = true;
-      return false;
-    }
-    if (r.mode === 'talking') {
-      if (type !== 'listen') return reject('In conversation');
-    } else if (type === 'wait') {
-      r.mode = 'waiting';
-    } else if (type === 'walk' || type === 'water') {
-      const bed = map.placements.find((p) => p.id === action.targetId);
-      const box = nav.getBox(action.targetId);
-      if (!bed || !box || bed.id !== r.targetId || bed.assetId !== 'flower-bed')
-        return reject('Invalid flower target');
-      if (bed.wet) return reject('Bed already watered');
-      if (type === 'walk') {
-        const route = nav.route(r, box);
-        if (!route) return reject('No reachable edge of flower bed');
-        state.path = route;
-        r.mode = 'walking';
-      } else {
-        if (targetDistance(r.id) > WATER_RANGE) return reject('Flower bed outside watering range');
-        if (r.toolAssetId !== 'watering-can') return reject('Resident needs a watering can');
-        if (residents.some((other) => other.mode === 'watering' && other.targetId === bed.id))
-          return reject('Another resident is watering this bed');
-        r.mode = 'watering';
-        r.rotation = heading(r, bed);
-      }
-    } else return reject('Unsupported resident action');
-    outcome(r, 'accepted', 'Action valid', type);
-    return true;
+    delete r.invitation;
+    const result = request(r.id, action);
+    if (!result.ok) activity.get(r.id).retry = true;
+    else if (r.mode === 'idle') r.mode = 'waiting';
+    return result.ok;
   }
   function movePlayer(dt, input) {
     player.moving = false;
-    if (conversation) return;
+    if (conversation || world.town?.blocked(player)) return;
     const len = Math.hypot(input.x, input.z);
     if (!Number.isFinite(len) || len === 0) return;
-    const scale = (dt * PLAYER_SPEED) / Math.max(1, len);
+    if (player.mode === 'watering' || player.mode === 'walking') stop(player, 'Moved away');
+    const scale = (dt * PLAYER_SPEED * (world.town?.speed(player) ?? 1)) / Math.max(1, len);
     const next = { x: player.x + input.x * scale, z: player.z + input.z * scale };
-    // Slide along a blocked axis so corners don't swallow directional input.
+    const local = navigation(player);
     const end = [next, { x: next.x, z: player.z }, { x: player.x, z: next.z }].find(
-      (p) => distance(player, p) > 0 && nav.clear(player, p),
+      (p) => distance(player, p) > 0 && local.clear(player, p),
     );
     if (end) {
       player.rotation = heading(player, end);
-      Object.assign(player, end, { y: nav.heightAt(end), moving: true });
+      Object.assign(player, end, { y: local.heightAt(end), moving: true });
     }
   }
   function advance(r, dt) {
@@ -203,41 +293,101 @@ export function createWorld(project, mapId, startId) {
       const { path } = activity.get(r.id);
       const point = path[0];
       const remaining = distance(r, point);
-      r.rotation = heading(r, point);
-      if (remaining <= WALK_SPEED * dt) {
-        Object.assign(r, point, { y: nav.heightAt(point) });
-        path.shift();
-        if (!path.length) {
-          r.mode = 'idle';
-          outcome(r, 'completed', 'Reached the flower bed', 'walk');
-          trigger(r, 'arrival');
+      const speed = (r === player ? PLAYER_SPEED : WALK_SPEED) * (world.town?.speed(r) ?? 1);
+      const ratio = remaining > 0 ? Math.min(1, speed * dt / remaining) : 1;
+      const next = { x: r.x + (point.x - r.x) * ratio, z: r.z + (point.z - r.z) * ratio };
+      const local = navigation(r);
+      // A new fence or demolition can invalidate a path between two ticks.
+      if (!local.clear(r,next)) {
+        if (!approach(r, r.actionTarget).ok) {
+          stop(r, 'The route is blocked');
+          if (r !== player) trigger(r, 'blocked');
         }
-      } else {
-        const ratio = (WALK_SPEED * dt) / remaining;
-        r.x += (point.x - r.x) * ratio;
-        r.z += (point.z - r.z) * ratio;
-        r.y = nav.heightAt(r);
+        return;
+      }
+      r.rotation = heading(r, point);
+      Object.assign(r,next,{y:local.heightAt(next)});
+      if (ratio === 1) path.shift();
+      if (!path.length) {
+        r.mode = 'idle';
+        delete r.actionTarget;
+        outcome(r, 'completed', 'Reached the destination', 'walk');
+        if (r !== player) trigger(r, 'arrival');
       }
     } else if (r.mode === 'watering') {
       r.progress = Math.min(1, r.progress + dt / WATER_SECONDS);
       if (r.progress >= 1) {
-        const bed = map.placements.find((p) => p.id === r.targetId);
-        bed.wet = true;
-        r.mode = 'idle';
-        outcome(r, 'completed', 'Flowers watered', 'water');
-        trigger(r, 'completion');
+        const bed = world.placements.find((p) => p.id === r.actionTarget);
+        if (!bed || bed.wet || distanceTo(r,bed.id) > WATER_RANGE || equipped(r)?.id !== r.activeTool) {
+          stop(r, 'Watering conditions changed');
+        } else {
+          bed.wet = true;
+          const wearMessage = world.living?.wear(r) ?? '';
+          r.mode = 'idle';
+          delete r.actionTarget;
+          delete r.activeTool;
+          outcome(r, 'completed', 'Flowers watered' + wearMessage, 'water');
+        }
+        if (r !== player) trigger(r, 'completion');
       }
     }
   }
   function step(seconds, input = { x: 0, z: 0 }) {
     if (!Number.isFinite(seconds) || seconds <= 0) return;
+    calendarMinute ??= world.clock.minutes;
     for (let remaining = seconds; remaining > 1e-9; remaining -= 1 / 30) {
       const dt = Math.min(remaining, 1 / 30);
       world.time += dt;
+      calendarMinute += dt * world.clock.scale / 60;
+      world.day += Math.floor(calendarMinute / DAY_MINUTES);
+      calendarMinute %= DAY_MINUTES;
       for (const r of residents) if (activity.get(r.id).retry) trigger(r, 'rejection');
       movePlayer(dt, input);
-      for (const r of residents) advance(r, dt);
+      for (const actor of actors) advance(actor, dt);
+      for (const provider of providers()) provider.step?.(dt);
     }
   }
+
+  function snapshot() {
+    const saveActor = ({ opportunity, ...state }) => structuredClone(state);
+    return {
+      version: 2, mapId, time: world.time, day: world.day, calendarMinute: calendarMinute ?? world.clock.minutes,
+      clock: { minutes: world.clock.minutes, scale: world.clock.scale }, sequence: token,
+      player: saveActor(player), residents: residents.map(saveActor),
+      conversationId: conversation?.id ?? null, placements: structuredClone(world.placements),
+      terrain: structuredClone(map.terrain ?? null),
+      living: world.living?.snapshot(), town: world.town?.snapshot(),
+    };
+  }
+  function restore(data) {
+    if (active || restored) throw new Error('Restore requires a fresh world');
+    validateSnapshot(data, world);
+    world.time = data.time;
+    world.day = data.day ?? 1;
+    calendarMinute = data.calendarMinute ?? data.clock.minutes;
+    world.clock.setTime(data.clock.minutes);
+    world.clock.setScale(data.clock.scale);
+    for (const spawn of data.residents.filter((s) => s.settled)) settleResident(spawn);
+    world.placements.splice(0, world.placements.length, ...structuredClone(data.placements));
+    if (data.terrain) map.terrain = structuredClone(data.terrain);
+    Object.assign(player,structuredClone(data.player),{ moving:false });
+    for (const r of residents) Object.assign(r,structuredClone(data.residents.find((s) => s.id === r.id)),{ opportunity: null });
+    conversation = residents.find((r) => r.id === data.conversationId) ?? null;
+    token = data.sequence ?? 0;
+    if (data.living) world.living?.restore(data.living);
+    if (data.town) world.town?.restore(data.town);
+    refreshNavigation();
+    for (const actor of actors) {
+      if (actor.mode === 'walking' && !approach(actor, actor.actionTarget).ok) stop(actor,'Saved destination is blocked');
+      if (actor.mode === 'watering' && equipped(actor)?.id !== actor.activeTool) throw new Error('Saved watering tool missing');
+    }
+    restored = true;
+    return world;
+  }
   return world;
+}
+
+export function restoreWorld(project, snapshot) {
+  if (!snapshot?.mapId) throw new Error('Missing gameplay snapshot');
+  return createWorld(project, snapshot.mapId).restore(snapshot);
 }

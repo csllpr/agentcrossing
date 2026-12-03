@@ -7,13 +7,15 @@ export function observe(
   opportunity,
   r = world.residents.find((r) => r.id === opportunity.residentId) || world.resident,
 ) {
-  const bed = world.placements.find((p) => p.id === r.targetId);
+  const bed = world.targets(r).find((p) => p.id === r.targetId);
   const edge = world.targetDistance(r.id);
-  const playerDistance = distance(r, world.player);
+  const playerDistance = r.location === world.player.location ? distance(r, world.player) : Infinity;
   return {
     trigger: opportunity.reason,
     self: { id: r.id, mode: r.mode, tool: r.toolAssetId },
-    intention: { activity: 'water-flowers', targetId: r.targetId },
+    intention: r.assignment ? { ...r.assignment, activity: r.assignment.type === 'water' ? 'water-flowers' : r.assignment.type } : null,
+    invitation: r.invitation ? structuredClone(r.invitation) : null,
+    actions: world.actions(r.id),
     target: bed ? { id: bed.id, wet: bed.wet, inReach: edge <= WATER_RANGE } : null,
     nearbyPlayer: playerDistance <= 3 ? { distance: Number(playerDistance.toFixed(2)) } : null,
     previousOutcome: r.lastOutcome ? { ...r.lastOutcome } : null,
@@ -21,9 +23,13 @@ export function observe(
 }
 
 export function gardeningDecision(view) {
+  if (view.invitation) return view.invitation;
   if (view.self.mode === 'talking') return { type: 'listen' };
-  if (view.previousOutcome?.status === 'rejected' || !view.target || view.target.wet) return { type: 'wait' };
-  return { type: view.target.inReach ? 'water' : 'walk', targetId: view.target.id };
+  if (view.previousOutcome?.status === 'rejected' || !view.intention) return { type: 'wait' };
+  const choice = view.actions.find((a) => a.type === view.intention.type && a.targetId === view.intention.targetId);
+  if (choice) return choice;
+  if (view.target && !view.target.wet && !view.target.inReach) return { type: 'walk', targetId: view.target.id };
+  return { type: 'wait' };
 }
 
 export function controllerFor(id) {
@@ -38,8 +44,8 @@ export function controllerFor(id) {
 }
 
 export function attachResidents(world, resolveController) {
-  if (!world.resident) return () => {};
   const controllers = new Map(world.residents.map((r) => [r.id, resolveController(r)]));
+  const offResident = world.onResident((r) => controllers.set(r.id,resolveController(r)));
   let running = true;
   const off = world.onOpportunity((opportunity, r) => {
     const controller = controllers.get(r.id);
@@ -71,5 +77,6 @@ export function attachResidents(world, resolveController) {
   return () => {
     running = false;
     off();
+    offResident();
   };
 }
