@@ -18,17 +18,33 @@ Content definitions, spatial rules, simulation and controllers are JavaScript mo
 
 ## From project file to live plaza
 
-The version-1 document is `content/data/project.json`. Maps, characters and assets use globally unique record IDs. Placement and spawn IDs share a namespace within each map. The map is centred at the origin. X increases east, Z increases south, distance is measured in metres and a zero-degree heading faces +Z. The orthographic camera looks north from the south, pitched down. D/Right increases only X and W/Up decreases only Z. Diagonal input is normalized in the simulation. Play and Backstage draw the east–west road and entrance paths from `content/plaza-paths.js`. Each entrance starts at the same local step anchor used by the cottage model, transformed by its placement.
+The version-1 document is `content/data/project.json`. Maps, characters and assets use globally unique record IDs. Placements, spawns and terrain features share an ID namespace within each map. The map is centred at the origin. X increases east, Z increases south, distance is measured in metres and a zero-degree heading faces +Z. The orthographic camera looks north from the south, pitched down. D/Right increases only X and W/Up decreases only Z. Diagonal input is normalized in the simulation. Play and Backstage draw the east–west road and entrance paths from `content/plaza-paths.js`. Each entrance starts at the same local step anchor used by the cottage model, transformed by its placement.
 
 | Record | Authored fields and references |
 | --- | --- |
-| Map | Name, dimensions, player start and appearance, placed assets, resident spawns. Each placement owns an asset ID and a transform. A bed owns its starting wetness. A spawn owns its character, tool and local target placement IDs. |
+| Map | Name, dimensions, player start and appearance, placed assets, resident spawns and optional island terrain. Each placement owns an asset ID and a transform. A bed owns its starting wetness. A spawn owns its character, tool and local target placement IDs. |
 | Character | Name, description, appearance asset ID and default controller ID. |
 | Asset | Name, model type, local JSON recipe path, provenance and collision footprint in metres. A footprint describes occupied ground. Model bounds in the inspector also include features such as roof overhangs and the tree canopy. |
 
 `content/index.js` implements the executable record schema, serializer and reference queries. `content/store.js` also checks source files. Backstage submits its draft with the revision read from disk. Save validates all records, acquires a per-document exclusive lock, checks the revision, flushes a sibling temporary file, then replaces the saved file by rename. Independent clients see a conflict on obsolete revisions. A forced host termination can leave a sibling `.lock` file. After confirming every host using that project is stopped, remove the abandoned lock to resume saving.
 
 Play fetches the saved project. `createWorld(project, mapId)` clones the map, retaining its stable references and copying initial wetness into the new instance. Returning to Backstage drops that instance. A restart builds another world from disk. Asset usage lists are computed from links in the current project.
+
+## Terrain, water and crossings
+
+In a version-1 map, optional `terrain` holds `baseHeight`, `seaLevel` and an array of named features. Each feature has an ID, kind, centre X/Z, width and depth in metres. Ocean surrounds the rectangular island. A flat map without this record continues to use the original meadow and cottage paths.
+
+| Kind | Surface rule |
+| --- | --- |
+| Height | A level terrace at base plus rise. The highest landform supplies the ground where relief features overlap. |
+| Slope | A linear rise across its footprint in the chosen cardinal direction. Meeting a terrace at its height gives a continuous route to the top. |
+| River | Open water at sea level cuts through land and roads. |
+| Road | An axis-aligned strip follows the elevation beneath it. Cottage paths connect to the nearest lane. |
+| Bridge | The footprint replaces water with a level deck at base height. Its longer dimension determines the direction of the planks and rails. |
+
+`content/terrain.js` owns surface queries and validation. `sim/terrain-navigation.js` subtracts bridge decks from river obstacles, checks grade and height discontinuities along travel segments and supplies candidate waypoints at ramps and crossings. `sim/spatial.js` uses these in both player collision and resident routing. Actor Y is sampled from the surface. Watering and conversation also check terrain connectivity.
+
+`client/island.js` draws ground patches bounded by feature edges, exposed banks, shorelines, water and bridge decks. `backstage/terrain.js` supplies new records, measurements and overhead map symbols. Both clients read the same map. Backstage edit history and project saves include the entire terrain record.
 
 ## One action, end to end
 

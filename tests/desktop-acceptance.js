@@ -11,6 +11,9 @@ import { chromium } from 'playwright-core';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const shipped = join(root, 'content/data/project.json');
 const original = await readFile(shipped, 'utf8');
+const originalTreeIds = JSON.parse(original)
+  .maps[0].placements.filter((p) => p.assetId === 'tree')
+  .map((p) => p.id);
 const temp = await mkdtemp(join(tmpdir(), 'agent-crossing-desktop-'));
 const file = join(temp, 'project.json');
 await copyFile(shipped, file);
@@ -76,8 +79,7 @@ async function verifyDisk() {
   const bed = map.placements.find((p) => p.id === resident.targetId);
   assert.deepEqual([bed.x, bed.z, bed.wet], [bedX, bedZ, false]);
   const ids = map.placements.filter((p) => p.assetId === 'tree').map((p) => p.id);
-  assert.equal(ids.length, 2);
-  assert.notEqual(ids[0], ids[1]);
+  assert.deepEqual(ids, [...originalTreeIds, 'tree-02']);
   return ids;
 }
 
@@ -135,6 +137,80 @@ async function checkPlazaAxes() {
   await marker('robin-spawn').waitFor();
 }
 
+const terrainEdits = [
+  ['@ocean', 'seaLevel', -0.15],
+  ['north-terrace', 'rise', 1.8],
+  ['orchard-slope', 'rise', 1.8],
+  ['east-river', 'width', 2.5],
+  ['bank-road', 'name', 'Willow Lane'],
+  ['plaza-bridge', 'z', 4.5],
+];
+
+async function editIsland() {
+  for (const [id, property, value] of terrainEdits) {
+    await action('select', id).click();
+    await fillAndCommit(field(property), value);
+  }
+  await action('terrain-catalog').click();
+  await action('add-feature', 'road').click();
+  const added = await page.locator('.bs-inspector .bs-title code').textContent();
+  await action('undo').click();
+  assert.equal(await marker(added).count(), 0);
+  await action('redo').click();
+  await marker(added).waitFor();
+  await action('remove').click();
+  await saveProject();
+  console.log(
+    'Edited sea level, terrace, slope, river, road and bridge. Added a road, undid, redid and removed it.',
+  );
+}
+
+async function walkTo(key, axis, target) {
+  const direction = Math.sign(target - (await snapshot()).player[axis]);
+  await page.keyboard.down(key);
+  try {
+    await page.waitForFunction(
+      ({ axis, target, direction }) => (window.__playStats.snapshot().player[axis] - target) * direction >= 0,
+      { axis, target, direction },
+    );
+  } finally {
+    await page.keyboard.up(key);
+  }
+  return (await snapshot()).player;
+}
+
+async function walkEditedIsland() {
+  for (const [id, property, value] of terrainEdits) {
+    await action('select', id).click();
+    assert.equal(await field(property).inputValue(), String(value));
+  }
+  await action('play').click();
+  await page.locator('canvas.world-canvas').waitFor();
+  await page.waitForFunction(() => window.__playStats);
+  await walkTo('d', 'x', 3);
+  const hill = await walkTo('w', 'z', -6);
+  assert.ok(Math.abs(hill.y - 3) < 0.01, 'The edited terrace stands 3 m above datum');
+  await walkTo('s', 'z', 2);
+  await walkTo('d', 'x', 6);
+  const start = await snapshot();
+  await page.keyboard.down('d');
+  try {
+    await page.waitForFunction((t) => window.__playStats.snapshot().time > t + 1.3, start.time);
+  } finally {
+    await page.keyboard.up('d');
+  }
+  assert.ok((await snapshot()).player.x < 6.6, 'The river blocks the road after the bridge moves');
+  await walkTo('s', 'z', 4.5);
+  const deck = await walkTo('d', 'x', 7.8);
+  assert.equal(deck.y, 1.2);
+  await walkTo('d', 'x', 10);
+  await page.locator('.shell-bar a[data-mode="backstage"]').click();
+  await marker('robin-spawn').waitFor();
+  console.log(
+    'Restart recovered all six terrain edits. Climbed the raised terrace, stopped at the river and crossed on the moved bridge.',
+  );
+}
+
 async function editPlaza() {
   await marker('robin-spawn').click();
   await selected('robin-spawn');
@@ -146,6 +222,7 @@ async function editPlaza() {
 
   await action('tab', 'maps').click();
   await selected('robin-spawn');
+  await fillAndCommit(field('x'), -2);
   await fillAndCommit(field('z'), 0.9);
   await page.locator('.bs-row[data-id="bed-01"]').click();
   await fillAndCommit(field('x'), bedX);
@@ -188,12 +265,13 @@ async function editPlaza() {
     await action('usage', id).click();
     await selected(id);
   }
-  console.log('3. Both tree usage links opened the correct map and selected their own instance.');
+  console.log('3. All tree usage links opened the correct map and selected their own instance.');
 }
 
 async function restartAndPlay() {
   await closeApplication();
   await openApplication();
+  await walkEditedIsland();
   await marker('tree-01').waitFor();
   assert.equal(await marker('tree-02').count(), 1);
   await action('select', 'robin-spawn').click();
@@ -208,7 +286,9 @@ async function restartAndPlay() {
   assert.equal(await field('z').inputValue(), String(bedZ));
   assert.equal(await field('wet').isChecked(), false);
   await verifyDisk();
-  console.log('4. Restarted Chrome and the Node host. Name, spawn, bed transform and both trees recovered.');
+  console.log(
+    '4. Restarted Chrome and the Node host. Name, spawn, bed transform and tree placements recovered.',
+  );
 
   await action('play').click();
   const activity = page.locator('.activity-value');
@@ -256,6 +336,7 @@ try {
   await openApplication();
   console.log('Headed Google Chrome', browser.version());
   await checkPlazaAxes();
+  await editIsland();
   await editPlaza();
   await restartAndPlay();
   assert.equal(await readFile(shipped, 'utf8'), original);

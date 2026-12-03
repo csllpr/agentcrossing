@@ -1,3 +1,5 @@
+import { validateTerrain } from './terrain.js';
+
 // All project references are stable IDs. Array order is purely presentational.
 export const controllerIds = ['gardening', 'wait-after-talk'];
 const lists = ['maps', 'characters', 'assets'];
@@ -51,6 +53,7 @@ export function validateProject(project) {
     const localIds = new Set();
     const placements = records(m.id + '.placements', m.placements, localIds);
     const spawns = records(m.id + '.spawns', m.spawns, localIds);
+    validateTerrain(m, report, localIds);
     function transform(owner, r) {
       if (![r?.x, r?.z, r?.rotation].every(Number.isFinite))
         report(owner, 'Transform needs finite x, z and rotation.');

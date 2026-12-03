@@ -654,3 +654,66 @@
 .bs-fields .bs-field {
   margin-bottom: 12px;
 }
+.bs-feature-rows .bs-row {
+  padding: 4px 6px;
+  gap: 6px;
+}
+.bs-feature-rows .bs-row > span:last-child {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex: 1;
+  min-width: 0;
+  gap: 5px;
+}
+.bs-feature-rows .bs-row strong {
+  font-size: 12px;
+}
+.bs-feature-rows .bs-row small {
+  white-space: nowrap;
+}
+.bs .bs-add-feature {
+  padding: 3px 6px;
+  gap: 3px;
+  font-size: 11px;
+  background: transparent;
+  border-color: transparent;
+}
+.bs-feature-rows .bs-small-symbol {
+  width: 25px;
+  height: 25px;
+  flex: none;
+  background: #edf1e2;
+}
+.bs-feature-rows .bs-row small {
+  margin: 0;
+}
+.bs-feature-catalog {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 7px;
+  margin-bottom: 7px;
+  border: 1px solid var(--border);
+  background: #f1f1e7;
+  border-radius: 7px;
+}
+.bs-feature-catalog button {
+  justify-content: flex-start;
+  padding: 6px;
+  gap: 6px;
+  font-size: 12px;
+}
+.bs .bs-survey {
+  color: #506b54;
+  font-size: 12px;
+  margin-bottom: 15px;
+}
+.bs-survey strong {
+  display: block;
+  font-size: 15px;
+}
+.bs-compass {
+  z-index: 1;
+  pointer-events: none;
+}

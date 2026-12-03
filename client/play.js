@@ -2,6 +2,7 @@ import * as T from 'three';
 import { createModel, animateActor } from './models.js';
 import { landscape, lighting, rendererFor } from './environment.js';
 import { disposeTree } from './geometry.js';
+import { surfaceAt } from '../content/terrain.js';
 
 const stylesheet = document.createElement('link');
 stylesheet.rel = 'stylesheet';
@@ -51,12 +52,13 @@ export async function mountPlay(root, { project, map, session: world, focusId, o
   const canvas = renderer.domElement;
   canvas.tabIndex = 0;
   canvas.setAttribute('aria-label', 'Playable plaza');
-  landscape(scene, map, project.assets);
+  const updateLandscape = landscape(scene, map, project.assets);
+  const surface = (p) => surfaceAt(map, p.x, p.z);
   lighting(scene);
   const fixed = new Map();
   world.placements.forEach((p, i) => {
     const model = props[i];
-    model.position.set(p.x, 0, p.z);
+    model.position.set(p.x, surface(p).height, p.z);
     model.rotation.y = T.MathUtils.degToRad(p.rotation);
     model.userData.setWet?.(p.wet);
     scene.add(model);
@@ -78,10 +80,18 @@ export async function mountPlay(root, { project, map, session: world, focusId, o
     tip = new T.Vector3();
   const focus =
     world.placements.find((p) => p.id === focusId) ||
+    map.terrain?.features.find((f) => f.id === focusId) ||
     (focusId && world.resident?.id === focusId ? world.resident : null);
   const initialX = world.player.x,
     initialZ = world.player.z;
-  const target = new T.Vector3(focus ? focus.x : -0.55, 0.82, focus ? focus.z : -0.5);
+  // Open the island framing the plaza and first crossing. As the player
+  // explores, the framing offset fades and the camera tracks their elevation.
+  const startHeight = surface(world.player).height;
+  const target = new T.Vector3(
+    focus ? focus.x : map.terrain ? 1.1 : -0.55,
+    0.82 + (focus ? surface(focus).height : startHeight),
+    focus ? focus.z : map.terrain ? -1.1 : -0.5,
+  );
   const startTarget = target.clone(),
     desired = target.clone(),
     offset = new T.Vector3(0, 12.7, 21.6);
@@ -97,7 +107,7 @@ export async function mountPlay(root, { project, map, session: world, focusId, o
     height = Math.max(1, Math.round(rect.height));
     renderer.setSize(width, height, false);
     const aspect = width / height;
-    const span = Math.max(8.9, 16 / aspect);
+    const span = map.terrain ? Math.max(12.5, 22 / aspect) : Math.max(8.9, 16 / aspect);
     camera.left = (-span * aspect) / 2;
     camera.right = -camera.left;
     camera.top = span / 2;
@@ -114,6 +124,14 @@ export async function mountPlay(root, { project, map, session: world, focusId, o
     activity = q('.activity-card'),
     value = q('.activity-value'),
     panel = q('.trace-panel');
+  const locationLabel = document.createElement('small');
+  if (map.terrain) {
+    const text = document.createElement('div');
+    text.append(q('.plaza-sign h1'), locationLabel);
+    q('.plaza-sign').append(text);
+  }
+  const areaNames = new Map(map.terrain?.features.map((f) => [f.id, f.name]));
+  let inspectingFeature = focus && areaNames.has(focus.id);
   const bed = world.placements.find((p) => p.id === world.resident?.targetId);
   if (!resident) activity.hidden = true;
   const keys = new Set(),
@@ -174,7 +192,11 @@ export async function mountPlay(root, { project, map, session: world, focusId, o
     info = gl.getExtension('WEBGL_debug_renderer_info');
   const intervals = [],
     graphics = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
-  const pos = (p) => (p ? { x: p.x, z: p.z, rotation: p.rotation } : null);
+  const pos = (p) => {
+    if (!p) return null;
+    const { height, kind } = surface(p);
+    return { x: p.x, y: height, z: p.z, rotation: p.rotation, terrain: kind };
+  };
   const snapshot = () => ({
     time: world.time,
     mode: world.resident?.mode,
@@ -197,8 +219,8 @@ export async function mountPlay(root, { project, map, session: world, focusId, o
     raf;
   const tagPos = new T.Vector3(),
     input = { x: 0, z: 0 };
-  const orient = (object, p) => {
-    object.position.set(p.x, 0, p.z);
+  const orient = (object, p, height) => {
+    object.position.set(p.x, height, p.z);
     object.rotation.y = T.MathUtils.degToRad(p.rotation);
   };
   function frame(now) {
@@ -218,12 +240,21 @@ export async function mountPlay(root, { project, map, session: world, focusId, o
       world.step(1 / 60, input);
       remainder -= 1 / 60;
     }
-    orient(player, world.player);
+    const standing = surface(world.player);
+    orient(player, world.player, standing.height);
+    updateLandscape?.(world.time);
+    if (map.terrain) {
+      if (world.player.moving) inspectingFeature = false;
+      const name = inspectingFeature ? focus.name : areaNames.get(standing.featureId) || 'Island grassland';
+      const elevation = inspectingFeature ? startTarget.y - 0.82 : standing.height;
+      const label = name + ' · ' + elevation.toFixed(1) + ' m';
+      if (locationLabel.textContent !== label) locationLabel.textContent = label;
+    }
     animateActor(player, world.player.moving ? 'walking' : 'idle', world.time);
     const mode = world.resident?.mode,
       talking = mode === 'talking';
     if (resident) {
-      orient(resident, world.resident);
+      orient(resident, world.resident, surface(world.resident).height);
       animateActor(resident, mode, world.time, world.resident.progress);
       fixed.get(bed?.id)?.userData.setWet?.(bed?.wet);
       drops.visible = mode === 'watering';
@@ -234,7 +265,7 @@ export async function mountPlay(root, { project, map, session: world, focusId, o
           const t = (world.time * 1.9 + i / 9) % 1;
           dropMatrix.makeTranslation(
             tip.x + Math.sin(angle) * t * 0.3 + Math.sin(i * 22) * 0.035,
-            Math.max(0.2, tip.y - 0.92 * t * t),
+            Math.max(resident.position.y + 0.2, tip.y - 0.92 * t * t),
             tip.z + Math.cos(angle) * t * 0.3 + Math.cos(i * 11) * 0.036,
           );
           drops.setMatrixAt(i, dropMatrix);
@@ -264,16 +295,26 @@ export async function mountPlay(root, { project, map, session: world, focusId, o
       }
       bubble.hidden = !world.canTalk();
     }
-    desired.set(
-      startTarget.x + (world.player.x - initialX) * 0.66,
-      0.82,
-      startTarget.z + (world.player.z - initialZ) * 0.66,
-    );
+    const dx = world.player.x - initialX,
+      dz = world.player.z - initialZ;
+    if (map.terrain) {
+      // Release the initial composition independently on each ground axis so
+      // walking east along the road also keeps it level on screen.
+      const frameX = Math.max(0, 1 - Math.abs(dx) / 12);
+      const frameZ = Math.max(0, 1 - Math.abs(dz) / 12);
+      desired.set(
+        world.player.x + (startTarget.x - initialX) * frameX,
+        standing.height + 0.82 + (startTarget.y - startHeight - 0.82) * Math.min(frameX, frameZ),
+        world.player.z + (startTarget.z - initialZ) * frameZ,
+      );
+    } else {
+      desired.set(startTarget.x + dx * 0.66, 0.82, startTarget.z + dz * 0.66);
+    }
     target.lerp(desired, 1 - Math.exp(-dt * 3.8));
     aim();
     camera.updateMatrixWorld();
     if (!bubble.hidden && resident) {
-      tagPos.set(world.resident.x, 2.26, world.resident.z).project(camera);
+      tagPos.set(world.resident.x, resident.position.y + 2.26, world.resident.z).project(camera);
       bubble.style.left = (tagPos.x * 0.5 + 0.5) * width + 'px';
       bubble.style.top = (-tagPos.y * 0.5 + 0.5) * height + 'px';
     }

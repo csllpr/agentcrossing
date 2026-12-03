@@ -24,21 +24,22 @@ test('a freshly opened store recovers map and character edits with stable links'
   project.characters[0].name = 'Kit';
   map.placements.find((p) => p.id === spawn.targetId).x = 3.9;
   spawn.z = 2.2;
-  map.placements.push({ id: 'tree-02', assetId: 'tree', x: 8, z: -1, rotation: 45 });
+  const originalTrees = usages(project, 'tree').map((ref) => ref.placementId);
+  map.placements.push({ id: 'tree-02', assetId: 'tree', x: -8, z: 5, rotation: 45 });
   await store.save(project, revision);
   const reloaded = (await projectStore(file, root).load()).project;
   assert.deepEqual(reloaded, project);
   assert.equal(reloaded.characters.find((c) => c.id === spawn.characterId).name, 'Kit');
   assert.deepEqual(
     usages(reloaded, 'tree').map((r) => r.placementId),
-    ['tree-01', 'tree-02'],
+    [...originalTrees, 'tree-02'],
   );
   assert.equal(usages(reloaded, 'robin')[0].placementId, spawn.id);
   // A placement ID is allowed to match an independent catalog ID.
   const reloadedMap = reloaded.maps[0];
   reloadedMap.spawns[0].targetId = 'tree';
-  reloadedMap.placements.find(p => p.id === 'bed-01').id = 'tree';
-  assert.equal(usages(reloaded, 'tree').length, 2);
+  reloadedMap.placements.find((p) => p.id === 'bed-01').id = 'tree';
+  assert.equal(usages(reloaded, 'tree').length, originalTrees.length + 1);
   assert.equal(usages(reloaded, 'tree', reloadedMap.id)[0].placementId, spawn.id);
 });
 
@@ -65,6 +66,7 @@ test('overlapping and obsolete saves preserve the last valid revision', async (t
   const { store } = await fixture(t);
   const { project, revision } = await store.load();
   const second = structuredClone(project);
+  project.characters[0].name = 'First edit';
   second.characters[0].name = 'Another name';
   const results = await Promise.allSettled([store.save(project, revision), store.save(second, revision)]);
   assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);

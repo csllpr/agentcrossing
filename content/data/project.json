@@ -2,27 +2,232 @@
   "version": 1,
   "maps": [
     {
-      "id": "garden-plaza", "name": "Garden Plaza", "width": 22, "depth": 16,
-      "player": { "assetId": "player", "x": -5, "z": 2, "rotation": 90 },
+      "id": "garden-plaza",
+      "name": "Garden Plaza",
+      "width": 28,
+      "depth": 20,
+      "player": {
+        "assetId": "player",
+        "x": -5,
+        "z": 2,
+        "rotation": 90
+      },
       "placements": [
-        { "id": "house-01", "assetId": "house", "x": -5, "z": -3.5, "rotation": 0 },
-        { "id": "tree-01", "assetId": "tree", "x": 1, "z": -3, "rotation": 0 },
-        { "id": "bed-01", "assetId": "flower-bed", "x": 5, "z": -0.5, "rotation": 0, "wet": false }
+        {
+          "id": "house-01",
+          "assetId": "house",
+          "x": -5,
+          "z": -3.5,
+          "rotation": 0
+        },
+        {
+          "id": "tree-01",
+          "assetId": "tree",
+          "x": 1,
+          "z": -3,
+          "rotation": 0
+        },
+        {
+          "id": "bed-01",
+          "assetId": "flower-bed",
+          "x": 5,
+          "z": -0.5,
+          "rotation": 0,
+          "wet": false
+        },
+        {
+          "id": "terrace-tree",
+          "assetId": "tree",
+          "x": -0.9,
+          "z": -7.6,
+          "rotation": 0
+        },
+        {
+          "id": "bank-tree",
+          "assetId": "tree",
+          "x": 12.5,
+          "z": -4.4,
+          "rotation": 0
+        }
       ],
       "spawns": [
-        { "id": "robin-spawn", "characterId": "robin", "x": -2, "z": -0.5, "rotation": 90, "targetId": "bed-01", "toolAssetId": "watering-can" }
-      ]
+        {
+          "id": "robin-spawn",
+          "characterId": "robin",
+          "x": -2,
+          "z": -0.5,
+          "rotation": 90,
+          "targetId": "bed-01",
+          "toolAssetId": "watering-can"
+        }
+      ],
+      "terrain": {
+        "baseHeight": 1.2,
+        "seaLevel": 0,
+        "features": [
+          {
+            "id": "north-terrace",
+            "name": "North Terrace",
+            "kind": "height",
+            "x": 1,
+            "z": -7,
+            "width": 7,
+            "depth": 4,
+            "rise": 1.5
+          },
+          {
+            "id": "orchard-slope",
+            "name": "Orchard Slope",
+            "kind": "slope",
+            "x": 3,
+            "z": -3.5,
+            "width": 2.6,
+            "depth": 3,
+            "rise": 1.5,
+            "uphill": "north"
+          },
+          {
+            "id": "east-river",
+            "name": "East River",
+            "kind": "river",
+            "x": 7.8,
+            "z": 0,
+            "width": 2.6,
+            "depth": 20
+          },
+          {
+            "id": "plaza-road",
+            "name": "Plaza Road",
+            "kind": "road",
+            "x": 0,
+            "z": 2,
+            "width": 26,
+            "depth": 2.8
+          },
+          {
+            "id": "terrace-path",
+            "name": "Terrace Path",
+            "kind": "road",
+            "x": 3,
+            "z": -1.75,
+            "width": 1.35,
+            "depth": 7.5
+          },
+          {
+            "id": "bank-road",
+            "name": "East Bank Lane",
+            "kind": "road",
+            "x": 11,
+            "z": -2.25,
+            "width": 1.6,
+            "depth": 8.5
+          },
+          {
+            "id": "mill-path",
+            "name": "North Bank Path",
+            "kind": "road",
+            "x": 9,
+            "z": -6.5,
+            "width": 7.4,
+            "depth": 1.5
+          },
+          {
+            "id": "plaza-bridge",
+            "name": "Plaza Bridge",
+            "kind": "bridge",
+            "x": 7.8,
+            "z": 2,
+            "width": 3.8,
+            "depth": 2.8
+          },
+          {
+            "id": "north-footbridge",
+            "name": "North Footbridge",
+            "kind": "bridge",
+            "x": 7.8,
+            "z": -6.5,
+            "width": 3.8,
+            "depth": 1.5
+          }
+        ]
+      }
     }
   ],
   "characters": [
-    { "id": "robin", "name": "Robin", "description": "Tends the flowers by the plaza path.", "appearanceAssetId": "gardener", "controllerId": "gardening" }
+    {
+      "id": "robin",
+      "name": "Robin",
+      "description": "Tends the flowers by the plaza path.",
+      "appearanceAssetId": "gardener",
+      "controllerId": "gardening"
+    }
   ],
   "assets": [
-    { "id": "house", "name": "Plaza cottage", "type": "model", "source": "content/models/house.json", "provenance": "Original model for Agent Crossing.", "footprint": [4.8,3.8] },
-    { "id": "tree", "name": "Town tree", "type": "model", "source": "content/models/tree.json", "provenance": "Original model for Agent Crossing.", "footprint": [1.1,1.1] },
-    { "id": "flower-bed", "name": "Flower bed", "type": "model", "source": "content/models/flower-bed.json", "provenance": "Original model for Agent Crossing.", "footprint": [2.6,1.6] },
-    { "id": "gardener", "name": "Gardener", "type": "model", "source": "content/models/gardener.json", "provenance": "Original model for Agent Crossing.", "footprint": [0.7,0.7] },
-    { "id": "watering-can", "name": "Watering can", "type": "model", "source": "content/models/watering-can.json", "provenance": "Original model for Agent Crossing.", "footprint": [0.5,0.35] },
-    { "id": "player", "name": "Player", "type": "model", "source": "content/models/player.json", "provenance": "Original model for Agent Crossing.", "footprint": [0.7,0.7] }
+    {
+      "id": "house",
+      "name": "Plaza cottage",
+      "type": "model",
+      "source": "content/models/house.json",
+      "provenance": "Original model for Agent Crossing.",
+      "footprint": [
+        4.8,
+        3.8
+      ]
+    },
+    {
+      "id": "tree",
+      "name": "Town tree",
+      "type": "model",
+      "source": "content/models/tree.json",
+      "provenance": "Original model for Agent Crossing.",
+      "footprint": [
+        1.1,
+        1.1
+      ]
+    },
+    {
+      "id": "flower-bed",
+      "name": "Flower bed",
+      "type": "model",
+      "source": "content/models/flower-bed.json",
+      "provenance": "Original model for Agent Crossing.",
+      "footprint": [
+        2.6,
+        1.6
+      ]
+    },
+    {
+      "id": "gardener",
+      "name": "Gardener",
+      "type": "model",
+      "source": "content/models/gardener.json",
+      "provenance": "Original model for Agent Crossing.",
+      "footprint": [
+        0.7,
+        0.7
+      ]
+    },
+    {
+      "id": "watering-can",
+      "name": "Watering can",
+      "type": "model",
+      "source": "content/models/watering-can.json",
+      "provenance": "Original model for Agent Crossing.",
+      "footprint": [
+        0.5,
+        0.35
+      ]
+    },
+    {
+      "id": "player",
+      "name": "Player",
+      "type": "model",
+      "source": "content/models/player.json",
+      "provenance": "Original model for Agent Crossing.",
+      "footprint": [
+        0.7,
+        0.7
+      ]
+    }
   ]
 }

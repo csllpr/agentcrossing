@@ -45,3 +45,21 @@ test('moved and rotated cottages join the same road from their own front steps',
   }
   assert.ok(!onPlazaPath([paths[3]], facingAway.x, facingAway.z));
 });
+
+test('authored roads set their own ends and width, and cottage entries meet the nearest lane', () => {
+  const map = {
+    width: 32,
+    placements: [cottage],
+    terrain: { features: [{ id: 'lane', kind: 'road', x: 2, z: -4, width: 1.5, depth: 8 }] },
+  };
+  const paths = plazaPaths(map, assets);
+  assert.deepEqual(paths[0].points, [
+    [2, -8],
+    [2, 0],
+  ]);
+  assert.equal(paths[0].width, 1.5);
+  assert.equal(paths[1].points.at(-1)[0], 2);
+  assert.equal(onPlazaPath(paths, 2, 0.25), false);
+  map.terrain.features = [];
+  assert.deepEqual(plazaPaths(map, assets), []);
+});

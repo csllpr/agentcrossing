@@ -1,18 +1,24 @@
 # First playable verification
 
-Verified December 3, 2026. The shipped Garden Plaza starts with Robin, one tree, and dry placement `bed-01` at (5, −0.5) m.
+Verified December 3, 2026. The shipped Garden Plaza starts with Robin, three trees, and dry placement `bed-01` at (5, −0.5) m.
 
 ## Simulation and authoring
 
-`npm test` passed **13 of 13** checks. These include watering exactly once, holding position and progress through conversation, resuming with the gardening controller, waiting with the alternate controller, rejecting an out-of-range attempt and observing that rejection, and discarding a delayed decision after interruption. Geometry checks cover the east–west road and transformed cottage entrances. Additional checks cover a rotated obstacle, a relocated target, rename and transform persistence, usage links, malformed records, missing assets and conflicting or failed saves.
+`npm test` passed **22 of 22** checks. These include watering exactly once, holding position and progress through conversation, resuming with the gardening controller, waiting with the alternate controller, rejecting an out-of-range attempt and observing that rejection, and discarding a delayed decision after interruption. Terrain scenarios cover ocean boundaries, water blocked outside bridge decks, all four slope directions, cliff interactions, actor starts in water, resident detours over bridges and resident ascents. Geometry checks cover the east–west road and transformed cottage entrances. Additional checks cover a rotated obstacle, a relocated target, rename and transform persistence, usage links, malformed records, missing assets and conflicting or failed saves.
 
 `npm run trace` follows the same code as Play. In the shipped scenario at 0.85 s the simulation records that the player spoke within range and interrupted walking. The resident observes that outcome and proposes listening. At 2.85 s dismissal triggers another observation with the same target ID. Robin proposes walking, arrives, then waters the bed.
 
-**All six desktop acceptance steps passed** using a disposable project, including restarting both the browser and authoring host. Mira's saved name appeared in conversation, both tree usage links selected their own placement, and the relocated bed became wet in Play. Returning to the editor restored the selection and the saved dry bed. The driver checked the original project byte for byte. [Full observations and replay command](desktop-acceptance.md).
+**All six desktop acceptance steps passed** using a disposable project, including restarting both the browser and authoring host. Mira's saved name appeared in conversation, each tree usage link selected its own placement, and the relocated bed became wet in Play. Returning to the editor restored the selection and the saved dry bed. The driver checked the original project byte for byte. [Full observations and replay command](desktop-acceptance.md).
 
 Additional browser checks covered drag, pan, zoom, fit, overlays, unsaved launch and return, broken references and conflicting external edits. The tree preview responded to orbit and zoom and restored its original image on reset. The waiting controller used the same conversation UI and released player control on dismissal.
 
-## Current plaza
+## Current island
+
+![Garden Plaza with East River and the terrace](evidence/island-play.png)
+
+The default island is 28 × 20 m. The recording used the local saved resident spawn. The tour follows Plaza Road to the slope, climbs North Terrace, descends to Plaza Bridge and returns over North Footbridge. The desktop replay also edits all six terrain categories before restarting and walking the changed map. [Island walkthrough](evidence/island-tour.mp4) · [Terrain editor](evidence/island-backstage.png) · [Edited-island acceptance](desktop-acceptance.md).
+
+## Plaza alignment pass
 
 ![Garden Plaza with the flower bed beside the east–west road](evidence/aligned-plaza.png)
 
@@ -37,6 +43,7 @@ The first walk showed a yellow-green haze over the resident's face and watering 
 | Initial lighting | 575 | 16.7 ms | 17.5 ms | 17.7 ms |
 | Revised lighting | 573 | 16.7 ms | 17.4 ms | 17.8 ms |
 | Aligned plaza | 575 | 16.7 ms | 18.1 ms | 18.6 ms |
+| Island terrain | 574 | 16.7 ms | 17.4 ms | 17.7 ms |
 
 Measured foreground Chrome 158.0.8127.89 on a 16 GB Apple M4 Mac mini with a 60 Hz display. Three.js uses WebGL 2 through ANGLE Metal on the Apple M4 GPU. Chrome reported WebGL and GPU compositing enabled. The window viewport was 1280 × 800 CSS pixels, the scene drawing buffer was 1280 × 738, and render scale and device pixel ratio were 1.
 

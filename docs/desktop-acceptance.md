@@ -10,14 +10,16 @@ The driver copies the example JSON to a temporary directory and starts a loopbac
 
 Before making edits, the driver held D from X = −5.00 m to X = 10.02 m. Z stayed at 2.00 m through the full 15.02 m walk. A crossed 20 m back along the same line. Each WASD key and its arrow equivalent produced the expected heading and zero displacement on the perpendicular axis.
 
-A separate 1280 × 800 gameplay capture sampled the south road edge at 20 columns between screen X = 61 px and 1219 px. The initial commit's edge rose by 27 px between those endpoints. In the corrected opening view all samples were at Y = 645 px. After 12.02 m of D movement, the samples spanned Y = 644–645 px.
+Before island terrain, a separate 1280 × 800 gameplay capture sampled the south road edge at 20 columns between screen X = 61 px and 1219 px. The initial commit's edge rose by 27 px between those endpoints. In the corrected opening view all samples were at Y = 645 px. After 12.02 m of D movement, the samples spanned Y = 644–645 px.
 
 | Step | Observed result |
 | --- | --- |
+| Shape the island | Changed the sea level to −0.15 m, adjusted terrace and slope rise to 1.8 m, narrowed East River, renamed a road and moved Plaza Bridge to Z = 4.5 m. Added a road, undid, redid and removed it before saving. |
+| Travel the saved terrain | After restarting Chrome and the host, all six changes appeared in their inspectors. A keyboard walk reached the edited terrace at 3.0 m, stopped on the riverbank at the old crossing and crossed the new deck at 1.2 m. |
 | Follow resident reference | Selected the overhead spawn, opened character `robin`, renamed Robin to Mira, saw the dirty indicator and saved. |
-| Edit spatial content | Set spawn Z to 0.9 m and bed X/Z to (4.2, 3.3) m. Added `tree-02`, saw it disappear on undo and return on redo, then saved. |
-| Inspect tree usage | The tree inspector listed `tree-01` and `tree-02`. Each link selected its own object row and showed the matching placement ID in the inspector. The preview showed dimensions, changed under drag, and recovered its original image after zoom and reset. |
-| Restart | Closed Chrome and the Node host, then started new processes against the same copy. Recovered Mira, both trees, the edited spawn and the relocated dry bed. |
+| Edit spatial content | Set spawn X/Z to (−2, 0.9) m and bed X/Z to (4.2, 3.3) m. Added `tree-02`, saw it disappear on undo and return on redo, then saved. |
+| Inspect tree usage | The tree inspector listed the three authored trees and the new `tree-02`. Each link selected its own object row and showed the matching placement ID in the inspector. The preview showed dimensions, changed under drag, and recovered its original image after zoom and reset. |
+| Restart | Closed Chrome and the Node host, then started new processes against the same copy. Recovered Mira, all four tree placements, the edited spawn and the relocated dry bed. |
 | Play the saved map | Launched through **Play this map**. The client reported the saved bed transform. Walked east with D, spoke with E and read Mira's line. Mira's position and heading held still through the conversation. **Continue** resumed walking. The activity changed to watering and then finished, with Mira at the moved bed and runtime wetness true. |
 | Return | The Maps inspector restored `bed-01` at (4.2, 3.3) m with **Starts wet** unchecked. Disk still contained its dry initial state. |
 

@@ -1,4 +1,4 @@
-import { createNavigation, distance, edgeDistance, heading, TALK_RANGE, WATER_RANGE } from './spatial.js';
+import { createNavigation, distance, heading, TALK_RANGE, WATER_RANGE } from './spatial.js';
 
 const WALK_SPEED = 0.56;
 const PLAYER_SPEED = 3.15;
@@ -10,8 +10,8 @@ export function createWorld(project, mapId) {
   const map = structuredClone(source);
   const spawn = map.spawns[0];
   const nav = createNavigation(map, project.assets);
-  const resident = spawn ? { ...spawn, mode: 'idle', progress: 0 } : null;
-  const player = { ...map.player, moving: false };
+  const resident = spawn ? { ...spawn, y: nav.heightAt(spawn), mode: 'idle', progress: 0 } : null;
+  const player = { ...map.player, y: nav.heightAt(map.player), moving: false };
   const listeners = new Set();
   let path = [];
   let retry = false;
@@ -61,10 +61,15 @@ export function createWorld(project, mapId) {
   }
   function targetDistance() {
     const box = nav.getBox(resident?.targetId);
-    return box ? edgeDistance(resident, box) : Infinity;
+    return box ? nav.targetDistance(resident, box) : Infinity;
   }
   function canTalk() {
-    return !!resident && resident.mode !== 'talking' && distance(resident, player) <= TALK_RANGE;
+    return (
+      !!resident &&
+      resident.mode !== 'talking' &&
+      Math.hypot(distance(resident, player), resident.y - player.y) <= TALK_RANGE &&
+      nav.terrainConnected(resident, player)
+    );
   }
   function talk() {
     if (!canTalk()) return false;
@@ -138,7 +143,7 @@ export function createWorld(project, mapId) {
     );
     if (end) {
       player.rotation = heading(player, end);
-      Object.assign(player, end, { moving: true });
+      Object.assign(player, end, { y: nav.heightAt(end), moving: true });
     }
   }
   function advance(dt) {
@@ -147,7 +152,7 @@ export function createWorld(project, mapId) {
       const remaining = distance(resident, point);
       resident.rotation = heading(resident, point);
       if (remaining <= WALK_SPEED * dt) {
-        Object.assign(resident, point);
+        Object.assign(resident, point, { y: nav.heightAt(point) });
         path.shift();
         if (!path.length) {
           resident.mode = 'idle';
@@ -158,6 +163,7 @@ export function createWorld(project, mapId) {
         const ratio = (WALK_SPEED * dt) / remaining;
         resident.x += (point.x - resident.x) * ratio;
         resident.z += (point.z - resident.z) * ratio;
+        resident.y = nav.heightAt(resident);
       }
     } else if (resident?.mode === 'watering') {
       resident.progress = Math.min(1, resident.progress + dt / WATER_SECONDS);

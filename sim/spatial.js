@@ -1,3 +1,6 @@
+import { surfaceAt } from '../content/terrain.js';
+import { terrainNavigation } from './terrain-navigation.js';
+
 // Distances are metres. Positive headings turn +Z toward +X.
 export const TALK_RANGE = 1.65;
 export const WATER_RANGE = 0.85;
@@ -19,14 +22,14 @@ export function edgeDistance(point, box) {
 }
 
 // Clip the segment against each axis of a box expanded by the actor's clearance.
-function intersects(start, end, box) {
+function intersects(start, end, box, clearance = BODY_RADIUS) {
   const a = local(start, box),
     b = local(end, box);
   let from = 0,
     to = 1;
   for (const [axis, extent] of [
-    ['x', box.hx + BODY_RADIUS],
-    ['z', box.hz + BODY_RADIUS],
+    ['x', box.hx + clearance],
+    ['z', box.hz + clearance],
   ]) {
     const v = b[axis] - a[axis];
     if (Math.abs(v) < 1e-9) {
@@ -51,14 +54,33 @@ export function createNavigation(map, assets) {
   });
   const insideMap = (p) =>
     Math.abs(p.x) <= map.width / 2 - BODY_RADIUS && Math.abs(p.z) <= map.depth / 2 - BODY_RADIUS;
-  const clear = (a, b) => insideMap(b) && !boxes.some((box) => intersects(a, b, box));
-  const corners = boxes.flatMap((box) => {
+  const terrain = terrainNavigation(map, BODY_RADIUS + 0.04);
+  const obstacles = [...boxes, ...terrain.waterBoxes];
+  const clear = (a, b) =>
+    insideMap(b) && !obstacles.some((box) => intersects(a, b, box)) && terrain.continuous(a, b);
+  const terrainConnected = (a, b) =>
+    !terrain.waterBoxes.some((box) => intersects(a, b, box, 0)) && terrain.continuous(a, b);
+  const heightAt = (p) => surfaceAt(map, p.x, p.z).height;
+  function targetDistance(point, box) {
+    if (!map.terrain) return edgeDistance(point, box);
+    const p = local(point, box);
+    const nearest = global(
+      Math.max(-box.hx, Math.min(box.hx, p.x)),
+      Math.max(-box.hz, Math.min(box.hz, p.z)),
+      box,
+    );
+    if (!terrainConnected(point, nearest)) return Infinity;
+    return Math.hypot(point.x - nearest.x, point.z - nearest.z, heightAt(point) - heightAt(box));
+  }
+  const corners = obstacles.flatMap((box) => {
     const points = [];
     for (const i of [-1, 1])
       for (const j of [-1, 1])
         points.push(global(i * (box.hx + BODY_RADIUS + 0.04), j * (box.hz + BODY_RADIUS + 0.04), box));
     return points.filter((p) => clear(p, p));
   });
+
+  corners.push(...terrain.waypoints.filter((p) => clear(p, p)));
 
   // Shortest path through visible obstacle corners to any accessible bed edge.
   function route(start, target) {
@@ -68,7 +90,11 @@ export function createNavigation(map, assets) {
         goals.push(global(i * (target.hx + 0.53), target.hz * k, target));
         goals.push(global(target.hx * k, i * (target.hz + 0.53), target));
       }
-    const nodes = [start, ...corners, ...goals.filter((p) => clear(p, p))];
+    const nodes = [
+      start,
+      ...corners,
+      ...goals.filter((p) => clear(p, p) && targetDistance(p, target) <= WATER_RANGE),
+    ];
     const cost = nodes.map(() => Infinity),
       previous = [],
       visited = new Set();
@@ -94,5 +120,12 @@ export function createNavigation(map, assets) {
     }
     return null;
   }
-  return { clear, route, getBox: (id) => boxes.find((box) => box.id === id) };
+  return {
+    clear,
+    route,
+    terrainConnected,
+    targetDistance,
+    heightAt,
+    getBox: (id) => boxes.find((box) => box.id === id),
+  };
 }

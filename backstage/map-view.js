@@ -1,4 +1,5 @@
 import { esc, stamp } from './symbols.js';
+import { drawFeature, surveyMarks, terrainDefs, OCEAN } from './terrain.js';
 import { WATER_RANGE } from '../sim/spatial.js';
 import { plazaPaths } from '../content/plaza-paths.js';
 
@@ -132,23 +133,60 @@ export function drawMap(map, project, selectedId, view) {
     add(s, c?.appearanceAssetId || 'gardener', c?.name || s.id, true);
   }
   const bounds = `x="${-map.width / 2}" y="${-map.depth / 2}" width="${map.width}" height="${map.depth}"`;
+  const terrain = map.terrain;
+  const features = Array.isArray(terrain?.features) ? terrain.features.filter((f) => f?.id) : [];
+  const layer = (kind) =>
+    features
+      .filter((f) => f.kind === kind)
+      .map((f) => drawFeature(f))
+      .join('');
   const paths = plazaPaths(map, project.assets)
+    .filter((path) => !terrain || !path.id)
     .map(({ width, points }) => {
       const vertices = points.map(([x, z]) => x + ',' + z).join(' ');
       return `<polyline points="${vertices}" stroke-width="${width}"/>`;
     })
     .join('');
+  const picked = features.find((f) => f.id === selectedId);
+  const outline =
+    picked && picked.width > 0 && picked.depth > 0
+      ? `<rect x="${picked.x - picked.width / 2}" y="${picked.z - picked.depth / 2}" width="${picked.width}" height="${picked.depth}"
+      fill="none" stroke="#235e4c" stroke-width=".12" stroke-dasharray=".28 .14" pointer-events="none"/>`
+      : '';
+  const coast = terrain
+    ? `
+    <g data-marker="${OCEAN}" aria-label="Ocean"><title>Ocean</title>
+      <rect x="-100%" y="-100%" width="300%" height="300%" fill="#a7d1cf"/>
+      <rect x="-100%" y="-100%" width="300%" height="300%" fill="url(#bs-waves)"/>
+      <rect ${bounds} fill="none" stroke="#daebe0" stroke-width="1.28"/>
+      <rect ${bounds} fill="none" stroke="${selectedId === OCEAN ? '#467e81' : '#dfc592'}" stroke-width=".6"/>
+    </g>`
+    : '';
   return (
     '<defs><pattern id="bs-grid" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0H0V1" fill="none" stroke="#8ca383" stroke-width=".034"/></pattern><pattern id="bs-grass" width="3.7" height="2.3" patternUnits="userSpaceOnUse"><path d="m.33 1-.09-.15m.09.15.06-.19m2.14.85.05-.13" fill="none" stroke="#a6b98f" stroke-width=".043"/></pattern>' +
-    `<clipPath id="bs-terrain"><rect ${bounds}/></clipPath></defs>` +
+    `${terrainDefs}<clipPath id="bs-terrain"><rect ${bounds}/></clipPath></defs>` +
+    coast +
     `<rect ${bounds} fill="#dbe3be"/><rect ${bounds} fill="url(#bs-grass)"/>` +
-    `<g clip-path="url(#bs-terrain)" fill="none" stroke="#e5cb99" stroke-linecap="round" stroke-linejoin="round">${paths}</g>` +
-    `<rect ${bounds} fill="url(#bs-grid)" stroke="#7d9b78" stroke-width=".08"/>` +
+    '<g clip-path="url(#bs-terrain)">' +
+    layer('height') +
+    layer('slope') +
+    layer('road') +
+    `<g fill="none" stroke="#e5cb99" stroke-linecap="round" stroke-linejoin="round" pointer-events="none">${paths}</g>` +
+    features
+      .filter((f) => f !== picked)
+      .map((f) => surveyMarks(f, terrain))
+      .join('') +
+    layer('river') +
+    layer('bridge') +
+    '</g>' +
+    `<rect ${bounds} fill="url(#bs-grid)" stroke="#7d9b78" stroke-width=".08" pointer-events="none"/>` +
     links +
     markers
       .sort((a, b) => a.z - b.z)
       .map((m) => m.html)
-      .join('')
+      .join('') +
+    outline +
+    (picked ? surveyMarks(picked, terrain) : '')
   );
 }
 
@@ -157,7 +195,7 @@ function worldPoint(svg, e) {
   return new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
 }
 
-export function wireMap(svg, { view, map, select, move, redraw }) {
+export function wireMap(svg, { view, map, project, select, move, redraw }) {
   let drag;
   function panZoom() {
     svg.setAttribute('viewBox', mapViewport(map, view));
@@ -166,13 +204,27 @@ export function wireMap(svg, { view, map, select, move, redraw }) {
     if (e.button !== 0 && e.button !== 1) return;
     const marker = e.target.closest('[data-marker]');
     const start = worldPoint(svg, e);
-    const id = marker?.dataset.marker;
-    const object = [...map.placements, ...map.spawns].find((p) => p.id === id);
+    const outside = Math.abs(start.x) > map.width / 2 || Math.abs(start.y) > map.depth / 2;
+    const id = marker?.dataset.marker ?? (map.terrain && outside ? OCEAN : undefined);
+    const preview = structuredClone(map);
+    const previewObject = [
+      ...preview.placements,
+      ...preview.spawns,
+      ...(preview.terrain?.features || []),
+    ].find((p) => p.id === id);
+    const object = previewObject && {
+      x: previewObject.x,
+      z: previewObject.z,
+      width: previewObject.width,
+      depth: previewObject.depth,
+    };
     const pan = view.tool === 'pan' || e.button === 1 || !object;
     drag = {
       pan,
       id,
       object,
+      preview,
+      previewObject,
       start,
       cx: view.cx,
       cz: view.cz,
@@ -196,10 +248,16 @@ export function wireMap(svg, { view, map, select, move, redraw }) {
       panZoom();
       return;
     }
-    const snap = (n, size) => rounded(Math.max(-size / 2, Math.min(size / 2, n)));
-    drag.to = { x: snap(drag.object.x + dx, map.width), z: snap(drag.object.z + dz, map.depth) };
-    const g = [...svg.querySelectorAll('[data-marker]')].find((el) => el.dataset.marker === drag.id);
-    g?.setAttribute('transform', 'translate(' + drag.to.x + ' ' + drag.to.z + ')');
+    const snap = (n, size, extent = 0) => {
+      const limit = Math.max(0, (size - extent) / 2);
+      return Math.max(-limit, Math.min(limit, rounded(n)));
+    };
+    drag.to = {
+      x: snap(drag.object.x + dx, map.width, drag.object.width),
+      z: snap(drag.object.z + dz, map.depth, drag.object.depth),
+    };
+    Object.assign(drag.previewObject, drag.to);
+    svg.innerHTML = drawMap(drag.preview, project, drag.id, view);
   });
   svg.addEventListener('pointercancel', () => {
     drag = null;
@@ -210,7 +268,12 @@ export function wireMap(svg, { view, map, select, move, redraw }) {
     const done = drag;
     drag = null;
     if (done.to) move(done.id, done.to);
-    else if (done.id && !done.moved && !done.pan) select(done.id);
+    else if (
+      done.id &&
+      !done.moved &&
+      (!done.pan || (done.id === OCEAN && view.tool !== 'pan' && e.button === 0))
+    )
+      select(done.id);
   });
   svg.addEventListener(
     'wheel',

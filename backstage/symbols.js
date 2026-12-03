@@ -7,6 +7,12 @@ export const esc = (value) =>
   );
 
 const strokes = {
+  height: '<path d="M2 17h5l3-7h8l3 7M2 20h20m-12-7h6"/>',
+  slope: '<path d="M2 19h20L20 6zM5 13l8-6m-5 0h5v5"/>',
+  road: '<path d="m8 3-5 18m13-18 5 18M12 3v3m0 4v3m0 4v4"/>',
+  river: '<path d="M7 2c8 6-5 9-1 13s5 4 5 7m2-20c8 6-5 9-1 13s5 4 5 7"/>',
+  ocean: '<path d="M2 8q2.6 3 5 0t5 0 5 0 5 0M2 13q2.6 3 5 0t5 0 5 0 5 0M2 18q2.6 3 5 0t5 0 5 0 5 0"/>',
+  bridge: '<path d="M2 15h20M4 19V6m16 13V6M4 8q8 6 16 0M9 11v4m6-4v4"/>',
   map: '<path d="m3 5 6-2 6 2 6-2v15l-6 3-6-3-6 2zM9 3v15m6-13v16"/>',
   people:
     '<circle cx="10" cy="8" r="3.2"/><path d="M3 20v-2a7 7 0 0 1 14 0v2M17 6a3 3 0 0 1 0 6m1 2a5 5 0 0 1 3 5"/>',

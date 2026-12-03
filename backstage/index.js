@@ -1,9 +1,14 @@
 import { validateProject, usages } from '../content/index.js';
 import { drawMap, mapViewport, wireMap } from './map-view.js';
+import { OCEAN, featureNames, featureMeasure, metres, newFeature } from './terrain.js';
 import { esc, glyph, icon } from './symbols.js';
 
 const clone = structuredClone;
 const find = (items, id) => items.find((item) => item.id === id);
+const objectsOf = (map) => [...(map?.placements || []), ...(map?.spawns || [])];
+const featuresOf = (map) =>
+  Array.isArray(map?.terrain?.features) ? map.terrain.features.filter((f) => f?.id) : [];
+const defaultSelection = (map) => (map?.terrain ? OCEAN : objectsOf(map)[0]?.id);
 const modes = { maps: ['map', 'Maps'], characters: ['people', 'Characters'], assets: ['box', 'Assets'] };
 const defaultCamera = () => ({
   cx: 0,
@@ -119,15 +124,18 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
   s.future ??= [];
   s.tab ??= 'maps';
   s.mapId ??= project.maps[0]?.id;
-  s.selectedId ??= project.maps[0]?.placements[0]?.id;
+  s.selectedId ??= defaultSelection(project.maps[0]);
   s.characterId ??= project.characters[0]?.id;
   s.assetId ??= project.assets[0]?.id;
   if (!find(s.draft.maps, s.mapId)) s.mapId = s.draft.maps[0]?.id;
   if (!find(s.draft.characters, s.characterId)) s.characterId = s.draft.characters[0]?.id;
   if (!find(s.draft.assets, s.assetId)) s.assetId = s.draft.assets[0]?.id;
   const currentMap = find(s.draft.maps, s.mapId);
-  if (![...(currentMap?.placements || []), ...(currentMap?.spawns || [])].some((p) => p.id === s.selectedId))
-    s.selectedId = currentMap?.placements[0]?.id;
+  if (
+    !(currentMap?.terrain && s.selectedId === OCEAN) &&
+    ![...objectsOf(currentMap), ...featuresOf(currentMap)].some((p) => p.id === s.selectedId)
+  )
+    s.selectedId = defaultSelection(currentMap);
   s.view ??= defaultCamera();
   s.search ??= '';
   let previewCleanup,
@@ -141,12 +149,12 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
   const map = () => find(s.draft.maps, s.mapId);
   const character = () => find(s.draft.characters, s.characterId);
   const asset = (id) => find(s.draft.assets, id);
-  const items = () => [...(map()?.placements || []), ...(map()?.spawns || [])];
-  const selected = () => find(items(), s.selectedId);
+  const items = () => [...objectsOf(map()), ...featuresOf(map())];
+  const selected = () => (s.selectedId === OCEAN ? map()?.terrain : find(items(), s.selectedId));
   const label = (p) =>
     p.characterId ? find(s.draft.characters, p.characterId)?.name : asset(p.assetId)?.name;
   const dirty = () => JSON.stringify(s.base) !== JSON.stringify(s.draft);
-  const snap = () => ({ project: clone(s.draft), selected: s.selectedId });
+  const snap = () => ({ project: clone(s.draft), mapId: s.mapId, selected: s.selectedId });
   const remember = (snapshot = snap()) => {
     s.history.push(snapshot);
     if (s.history.length > 100) s.history.shift();
@@ -165,6 +173,7 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
     to.push(snap());
     const old = from.pop();
     s.draft = old.project;
+    s.mapId = old.mapId || s.mapId;
     s.selectedId = old.selected;
     if (!selected()) s.selectedId = items()[0]?.id;
     notice = '';
@@ -242,6 +251,32 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
         !actorAndToolIds.has(a.id) || s.draft.maps.some((m) => m.placements.some((p) => p.assetId === a.id)),
     );
   }
+  function terrainSidebar(m) {
+    if (!m.terrain)
+      return section(
+        'Terrain',
+        button('create-terrain', 'Create island terrain', 'ocean', 'class="bs-wide"'),
+      );
+    const ocean = row('select', OCEAN, 'Ocean', metres(m.terrain.seaLevel), 'ocean', s.selectedId === OCEAN);
+    const features = featuresOf(m)
+      .map((f) => row('select', f.id, f.name, featureNames[f.kind], f.kind, s.selectedId === f.id))
+      .join('');
+    const add = button(
+      'terrain-catalog',
+      'Add feature',
+      'plus',
+      `class="bs-add-feature" aria-label="Add terrain feature" aria-expanded="${menu === 'terrain-catalog'}"`,
+    );
+    const catalog =
+      menu === 'terrain-catalog'
+        ? '<div class="bs-feature-catalog">' +
+          Object.entries(featureNames)
+            .map(([kind, name]) => button('add-feature', name, kind, `data-id="${kind}"`))
+            .join('') +
+          '</div>'
+        : '';
+    return section('Terrain', catalog + '<div class="bs-feature-rows">' + ocean + features + '</div>', add);
+  }
   function mapsSidebar() {
     return (
       '<aside class="bs-side">' +
@@ -252,9 +287,10 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
           .join(''),
         '<span class="bs-count">' + s.draft.maps.length + '</span>',
       ) +
+      terrainSidebar(map()) +
       section(
         'Objects',
-        items()
+        objectsOf(map())
           .map((p) =>
             row(
               'select',
@@ -266,7 +302,7 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
             ),
           )
           .join(''),
-        '<span class="bs-count">' + items().length + '</span>',
+        '<span class="bs-count">' + objectsOf(map()).length + '</span>',
       ) +
       '<div class="bs-place">' +
       button(
@@ -348,6 +384,62 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
       ' m</span><span>Grid · 1 m</span></div></section>'
     );
   }
+  function terrainInspector(p) {
+    const terrain = map().terrain;
+    const number = (label, key, value, positive = false) =>
+      input(label, key, value, 'number', positive ? 'step="any" min="0.01"' : 'step="any"');
+    if (p === terrain)
+      return (
+        '<aside class="bs-inspector"><p class="bs-kicker">Island terrain</p>' +
+        '<div class="bs-title"><span class="bs-token">' +
+        icon('ocean', 24) +
+        '</span><h2>Ocean</h2></div>' +
+        section(
+          'Elevation',
+          number('Sea level · m', 'seaLevel', terrain.seaLevel) +
+            number('Island base height · m', 'baseHeight', terrain.baseHeight),
+        ) +
+        '<p class="bs-survey">Shore height above water <strong data-survey>' +
+        metres(terrain.baseHeight - terrain.seaLevel) +
+        '</strong></p></aside>'
+      );
+    const position =
+      '<div class="bs-fields">' +
+      number('Centre X · m', 'x', p.x) +
+      number('Centre Z · m', 'z', p.z) +
+      number('Width (X) · m', 'width', p.width, true) +
+      number('Depth (Z) · m', 'depth', p.depth, true) +
+      '</div>';
+    let relief = '';
+    if (p.kind === 'height' || p.kind === 'slope') {
+      relief = number('Rise above base · m', 'rise', p.rise, true);
+      if (p.kind === 'slope')
+        relief +=
+          '<label class="bs-field"><span>Uphill direction</span><select data-field="uphill">' +
+          optionList(
+            ['north', 'east', 'south', 'west'].map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1) })),
+            p.uphill,
+          ) +
+          '</select></label>';
+      relief = section('Elevation', relief);
+    }
+    return (
+      '<aside class="bs-inspector"><p class="bs-kicker">' +
+      esc(featureNames[p.kind]) +
+      ' inspector</p>' +
+      title(p.name, p.id, p.kind) +
+      '<p data-survey class="bs-survey">' +
+      esc(featureMeasure(p, terrain)) +
+      '</p>' +
+      section('Feature', input('Name', 'name', p.name)) +
+      section('Footprint', position) +
+      relief +
+      '<div class="bs-inspector-actions">' +
+      button('focus', 'View in Play', 'play') +
+      button('remove', 'Remove feature', 'trash', 'class="bs-danger"') +
+      '</div></aside>'
+    );
+  }
   function mapInspector() {
     const p = selected();
     if (!p)
@@ -356,6 +448,7 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
         section('Inspector', '<p>Select a placement to edit its properties.</p>') +
         '</aside>'
       );
+    if (p === map().terrain || p.kind) return terrainInspector(p);
     const c = p.characterId && find(s.draft.characters, p.characterId),
       a = asset(p.assetId);
     let props =
@@ -515,6 +608,8 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
   }
   function render() {
     if (closed) return;
+    const side = root.querySelector('.bs-side');
+    const sideScroll = side?.scrollTop || 0;
     const generation = ++epoch;
     previewCleanup?.();
     previewCleanup = null;
@@ -567,8 +662,10 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
         : '') +
       '</div>';
     if (s.tab === 'maps' && m) {
+      root.querySelector('.bs-side').scrollTop = sideScroll;
       wireMap(root.querySelector('.bs-board'), {
         map: m,
+        project: s.draft,
         view: s.view,
         select: (id) => act('select', id),
         move: (id, pos) =>
@@ -598,8 +695,8 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
   function goPlay(id) {
     if (!map()) return;
     const savedMap = find(s.base.maps, s.mapId);
-    if (id && ![...savedMap.placements, ...savedMap.spawns].some((p) => p.id === id)) {
-      notice = 'Save this placement to view it in Play.';
+    if (id && ![...objectsOf(savedMap), ...featuresOf(savedMap)].some((p) => p.id === id)) {
+      notice = 'Save this map item to view it in Play.';
       render();
       return;
     }
@@ -618,16 +715,24 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
     if (p && p.characterId) s.view.overlays.spawns = true;
     render();
   }
+  function nextId(prefix) {
+    let serial = 1,
+      id;
+    do {
+      id = prefix + '-' + String(serial++).padStart(2, '0');
+    } while (find(items(), id));
+    return id;
+  }
   async function act(action, id, el) {
     const m = map();
     if (busy) return;
-    if (action !== 'catalog' && action !== 'overlays') menu = '';
+    if (!['catalog', 'terrain-catalog', 'overlays'].includes(action)) menu = '';
     switch (action) {
       case 'tab':
         s.tab = id;
         break;
       case 'map':
-        focusObject(id, find(s.draft.maps, id)?.placements[0]?.id);
+        focusObject(id, defaultSelection(find(s.draft.maps, id)));
         return;
       case 'select':
         s.selectedId = id;
@@ -653,9 +758,39 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
         focusObject(el.dataset.map, id);
         return;
       case 'catalog':
+      case 'terrain-catalog':
       case 'overlays':
         menu = menu === action ? '' : action;
         break;
+      case 'create-terrain':
+        edit(() => {
+          const id = nextId('road');
+          m.terrain = {
+            baseHeight: 1.2,
+            seaLevel: 0,
+            features: [
+              {
+                id,
+                name: 'Plaza road',
+                kind: 'road',
+                x: 0,
+                z: Math.min(2, Math.max(0, m.depth / 2 - 1.4)),
+                width: m.width,
+                depth: Math.min(m.depth, 2.8),
+              },
+            ],
+          };
+          s.selectedId = OCEAN;
+        });
+        return;
+      case 'add-feature':
+        if (!m.terrain || !Object.hasOwn(featureNames, id)) return;
+        edit(() => {
+          const feature = newFeature(m, nextId(id), id, s.view);
+          m.terrain.features.push(feature);
+          s.selectedId = feature.id;
+        });
+        return;
       case 'add': {
         let i = 1,
           key;
@@ -680,7 +815,8 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
       }
       case 'remove':
         edit(() => {
-          const list = selected()?.characterId ? m.spawns : m.placements,
+          const p = selected();
+          const list = p?.kind ? m.terrain.features : p?.characterId ? m.spawns : m.placements,
             idx = list.findIndex((p) => p.id === s.selectedId);
           if (idx >= 0) list.splice(idx, 1);
           s.selectedId = items()[0]?.id;
@@ -770,9 +906,17 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
     updateStatus();
     if (s.tab === 'maps')
       root.querySelector('.bs-board').innerHTML = drawMap(map(), s.draft, s.selectedId, s.view);
-    if (s.tab === 'characters' && key === 'name') {
+    if (s.tab === 'maps' && rec === map().terrain) {
+      root.querySelector('[data-survey]').textContent = metres(rec.baseHeight - rec.seaLevel);
+      root.querySelector('.bs-feature-rows .selected small').textContent = metres(rec.seaLevel);
+    } else if (s.tab === 'maps' && rec.kind) {
+      root.querySelector('[data-survey]').textContent = featureMeasure(rec, map().terrain);
+    }
+    if ((s.tab === 'characters' || rec.kind) && key === 'name') {
       root.querySelector('.bs-title h2').textContent = val;
-      const picked = root.querySelector('.bs-row.selected strong');
+      const picked = root.querySelector(
+        s.tab === 'maps' ? '.bs-feature-rows .selected strong' : '.bs-row.selected strong',
+      );
       if (picked) picked.textContent = val;
     }
     if (t.tagName === 'SELECT') render();

@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { plazaPaths, onPlazaPath } from '../content/plaza-paths.js';
 import { Clay, group, random } from './geometry.js';
+import { buildIsland, paintBanks } from './island.js';
 
 export function lighting(scene) {
   scene.add(new T.HemisphereLight(0xe8f2ff, 0xc6d4c3, 1.54));
@@ -27,7 +28,7 @@ export function rendererFor(container) {
   container.prepend(renderer.domElement);
   return renderer;
 }
-function meadow(size, paths) {
+function meadowTexture(map, size, paths) {
   const rng = random(15),
     can = document.createElement('canvas');
   can.width = can.height = 1536;
@@ -46,6 +47,7 @@ function meadow(size, paths) {
     ctx.quadraticCurveTo(x + s * 0.15, z - s * 1.1, x + s, z + s * 0.7);
     ctx.fill();
   }
+  if (map.terrain) paintBanks(ctx, map);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   for (const [bias, color] of [
@@ -54,7 +56,8 @@ function meadow(size, paths) {
     [0, '#e5cb99'],
   ]) {
     ctx.strokeStyle = color;
-    for (const { points, width } of paths) {
+    for (const { points, width, cap: pathCap } of paths) {
+      ctx.lineCap = pathCap || 'round';
       ctx.beginPath();
       ctx.moveTo(...points[0]);
       for (const point of points.slice(1)) ctx.lineTo(...point);
@@ -74,17 +77,19 @@ function meadow(size, paths) {
   const tex = new T.CanvasTexture(can);
   tex.colorSpace = T.SRGBColorSpace;
   tex.anisotropy = 4;
-  const ground = new T.Mesh(new T.PlaneGeometry(size, size), new T.MeshLambertMaterial({ map: tex }));
-  ground.rotation.x = -Math.PI / 2;
-  ground.receiveShadow = true;
-  return ground;
+  return tex;
 }
 export function landscape(scene, map, assets) {
   scene.background = new T.Color('#bfdfda');
   scene.fog = new T.Fog('#cfe3da', 34, 67);
   const size = Math.max(map.width, map.depth) + 24;
   const paths = plazaPaths(map, assets, size);
-  scene.add(meadow(size, paths));
+  const texture = meadowTexture(map, size, paths);
+  if (map.terrain) return buildIsland(scene, map, paths, texture, size);
+  const ground = new T.Mesh(new T.PlaneGeometry(size, size), new T.MeshLambertMaterial({ map: texture }));
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
+  scene.add(ground);
   const b = new Clay(),
     rng = random(125),
     w = map.width / 2,
