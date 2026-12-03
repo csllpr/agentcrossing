@@ -466,12 +466,12 @@ const makers = {
 const recipes = new Map();
 export async function createModel(asset) {
   if (!asset) throw Error('Missing asset record');
-  if (!recipes.has(asset.source)) {
+  if (!asset.recipe && !recipes.has(asset.source)) {
     const res = await fetch('/' + asset.source.replace(/^\/+/, ''));
     if (!res.ok) throw Error('Missing resource ' + asset.source);
     recipes.set(asset.source, await res.json());
   }
-  const recipe = recipes.get(asset.source);
+  const recipe = asset.recipe ?? recipes.get(asset.source);
   if (!makers[recipe.model]) throw Error('Unknown model recipe ' + recipe.model);
   return makers[recipe.model](recipe);
 }

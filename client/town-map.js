@@ -194,6 +194,10 @@ export function mountTownMap(root, ui, project, map, world, onStart, onOpen) {
     list.textContent = 'Add a test start in Backstage to launch from a district.';
     launch.disabled = true;
   }
+  if (!onStart) {
+    launch.hidden = true;
+    dialog.querySelector('.atlas-body section h3').textContent = 'Town districts';
+  }
   launch.onclick = () => {
     dialog.close();
     onStart(starts[selected].id);

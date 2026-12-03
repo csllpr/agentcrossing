@@ -1,5 +1,6 @@
 import { defaultMap } from '../content/index.js';
-import { createWorld } from '../sim/world.js';
+import { gameRequest, mountLibrary } from '../client/game-library.js';
+import { createWorld, restoreWorld } from '../sim/world.js';
 import { attachResidents, controllerFor } from '../residents/index.js';
 
 const root = document.querySelector('#workspace');
@@ -30,21 +31,25 @@ async function route() {
   dispose = null;
   const pane = document.createElement('div');
   root.replaceChildren(pane);
-  mode = location.pathname === '/backstage' ? 'backstage' : 'play';
+  mode = location.pathname === '/backstage' ? 'backstage' : location.pathname === '/play' ? 'play' : 'games';
   pane.className = mode + '-pane';
   for (const link of document.querySelectorAll('[data-mode]')) {
     if (link.dataset.mode === mode) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
-  document.title = (mode === 'play' ? 'Play' : 'Backstage') + ' · Agent Crossing';
+  document.title = ({ play: 'Play', backstage: 'Backstage', games: 'Games' }[mode]) + ' · Agent Crossing';
   try {
-    const saved = await readSaved();
+    const query = new URLSearchParams(location.search);
+    const slotId = mode === 'play' && query.get('slot');
+    const slot = slotId ? await gameRequest('/' + encodeURIComponent(slotId)) : null;
+    const saved = slot ? { project: slot.game.project } : await readSaved();
     if (token !== generation) return;
     current = saved;
     const { project, diagnostics } = saved;
     let destroy;
-    const query = new URLSearchParams(location.search);
-    if (mode === 'backstage') {
+    if (mode === 'games') {
+      await mountLibrary(pane, saved, go);
+    } else if (mode === 'backstage') {
       if (
         query.has('map') &&
         project.maps.some((m) => m.id === query.get('map')) &&
@@ -67,11 +72,11 @@ async function route() {
     } else {
       const { mountPlay } = await import('../client/play.js');
       if (token !== generation) return;
-      const map = query.has('map')
+      const map = slot ? project.maps.find(m => m.id === slot.game.template.mapId) : query.has('map')
         ? project.maps.find((m) => m.id === query.get('map'))
         : defaultMap(project);
       if (!map) throw Error('Unknown saved map.');
-      const session = createWorld(project, map.id, query.get('start'));
+      const session = slot ? restoreWorld(project, slot.game.snapshot) : createWorld(project, map.id, query.get('start'));
       const detach = attachResidents(session, (spawn) =>
         controllerFor(
           query.get('controller') || project.characters.find((c) => c.id === spawn.characterId).controllerId,
@@ -80,11 +85,16 @@ async function route() {
       try {
         const cleanup = await mountPlay(pane, {
           project,
-          map,
+          map: session.map,
           session,
+          persistent: Boolean(slot),
+          onSaveQuit: slot && (async () => {
+            await gameRequest('/' + slotId, 'PUT', { revision: slot.revision, snapshot: session.snapshot() });
+            if (generation === token) go('/games');
+          }),
           focusId: query.get('focus'),
           startId: query.get('start'),
-          onStart: (id) => {
+          onStart: slot ? null : (id) => {
             const next = new URLSearchParams(query);
             next.set('map', map.id);
             next.set('start', id);
@@ -110,10 +120,13 @@ async function route() {
     const message = document.createElement('section');
     message.className = 'shell-error';
     const title = document.createElement('h2');
-    title.textContent = 'Unable to open ' + (mode === 'play' ? 'Play' : 'Backstage');
+    title.textContent = 'Unable to open ' + ({ play: 'Play', backstage: 'Backstage', games: 'Games' }[mode]);
     const detail = document.createElement('p');
     detail.textContent = error.message;
-    message.append(title, detail);
+    const back = document.createElement('a');
+    back.href = '/games';
+    back.textContent = 'Return to games';
+    message.append(title, detail, back);
     pane.replaceChildren(message);
     console.error(error);
   }

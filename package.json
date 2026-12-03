@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "node app/host.js",
-    "play": "node app/host.js --open /play",
+    "play": "node app/host.js --open /games",
     "backstage": "node app/host.js --open /backstage",
     "test": "node --test tests/*.test.js",
     "trace": "node app/trace.js"

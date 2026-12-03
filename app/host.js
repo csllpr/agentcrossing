@@ -3,13 +3,13 @@ import { readFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gameApi } from './game-api.js';
 import { projectStore } from '../content/store.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const store = projectStore(
-  resolve(process.env.AGENT_CROSSING_PROJECT || resolve(root, 'content/data/project.json')),
-  root,
-);
+const projectFile = resolve(process.env.AGENT_CROSSING_PROJECT || resolve(root, 'content/data/project.json'));
+const store = projectStore(projectFile, root);
+const slots = gameApi(store, projectFile, root);
 const port = Number(process.env.PORT ?? 4173);
 const mime = {
   '.js': 'text/javascript',
@@ -19,6 +19,7 @@ const mime = {
   '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
 };
 const shared =
   /^\/(app|client|backstage|content\/models|residents|sim|node_modules\/three\/(build|examples\/jsm)|node_modules\/@fontsource(?:-variable)?\/[a-z-]+\/files)\//;
@@ -33,9 +34,13 @@ const server = http.createServer(async (req, res) => {
     if (!allowed.has(req.headers.host))
       return json(403, { message: 'Use the loopback address shown by the host.' });
     const path = decodeURIComponent(new URL(req.url, base).pathname);
-    if (path === '/api/project') {
+    const collection = path === '/api/slots';
+    const id = path.match(/^\/api\/slots\/([a-z0-9-]+)$/)?.[1];
+    if (path === '/api/project' || collection || id) {
+      if (req.method === 'GET' && collection) return json(200, await slots.list());
+      if (req.method === 'GET' && id) return json(200, await slots.load(id));
       if (req.method === 'GET') return json(200, await store.load());
-      if (req.method !== 'PUT') return json(405, { message: 'Expected GET or PUT.' });
+      if (req.method !== (collection ? 'POST' : 'PUT')) return json(405, { message: 'Unsupported method.' });
       if (req.headers.origin && req.headers.origin !== 'http://' + req.headers.host)
         return json(403, { message: 'Save from the local workspace.' });
       if (!req.headers['content-type']?.startsWith('application/json'))
@@ -44,7 +49,7 @@ const server = http.createServer(async (req, res) => {
       const chunks = [];
       for await (const chunk of req) {
         size += chunk.length;
-        if (size > 2_000_000) return json(413, { message: 'Project exceeds 2 MB.' });
+        if (size > 4_000_000) return json(413, { message: 'Document exceeds 4 MB.' });
         chunks.push(chunk);
       }
       let request;
@@ -53,12 +58,14 @@ const server = http.createServer(async (req, res) => {
       } catch {
         return json(400, { message: 'Invalid JSON.' });
       }
+      if (collection) return json(201, await slots.create(request));
+      if (id) return json(200, await slots.save(id, request.revision, request.snapshot));
       return json(200, await store.save(request.project, request.revision));
     }
     if (req.method !== 'GET') return json(405, { message: 'Expected GET.' });
     let file;
-    if (['/', '/play', '/backstage'].includes(path)) file = resolve(root, 'app/index.html');
-    else if (['/content/index.js', '/content/plaza-paths.js', '/content/terrain.js'].includes(path) || shared.test(path))
+    if (['/', '/games', '/play', '/backstage'].includes(path)) file = resolve(root, 'app/index.html');
+    else if (/^\/content\/(?!store\.|atomic-document\.)[\w-]+\.js$/.test(path) || shared.test(path))
       file = resolve(root, '.' + path);
     if (!file?.startsWith(resolve(root) + sep) || path.includes('..'))
       return json(404, { message: 'Unknown resource.' });
@@ -86,7 +93,7 @@ server.on('error', (error) => {
 server.listen(port, '127.0.0.1', () => {
   const index = process.argv.indexOf('--open');
   const url = 'http://127.0.0.1:' + server.address().port;
-  console.log('Agent Crossing   ' + url + '/play   ' + url + '/backstage');
+  console.log('Agent Crossing   ' + url + '/   ' + url + '/play   ' + url + '/backstage');
   if (index > -1) {
     const target = url + (process.argv[index + 1] || '/play');
     const [program, args] =
