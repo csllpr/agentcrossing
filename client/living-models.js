@@ -1,5 +1,6 @@
 // Low-poly painted wood, clay and woven objects from the field club's catalog.
 import * as T from 'three';
+import { waterAppearance } from '../content/living.js';
 import { riverbed } from './riverbed.js';
 import { Clay, group } from './geometry.js';
 import { surfaceAt } from '../content/terrain.js';
@@ -284,7 +285,10 @@ export function createLivingView(world) {
     tip = new T.Vector3();
   eyeGrip.scale.setScalar(0.54);
   eyeGrip.rotation.set(-0.7, -0.52, -0.34);
-  let eyeItem, eyeModel, sourceCan;
+  let eyeItem,
+    eyeModel,
+    waterForms,
+    clonedForm = false;
   const lineMaterial = new T.LineBasicMaterial({ color: '#e2dfc9', transparent: true, opacity: 0.74 });
   const sculpt = (target, draw) => {
     const b = new Clay();
@@ -316,7 +320,7 @@ export function createLivingView(world) {
       b.box([0, 0.83, z * 1.03], [0.055, 0.35, 0.031], cream, 0.03);
     });
     vest.visible = false;
-    if (actor === world.player) sourceCan = model.userData.grip?.children[0];
+    if (actor === world.player) waterForms = model.userData.waterTools;
     const geometry = new T.BufferGeometry();
     geometry.setAttribute('position', new T.BufferAttribute(new Float32Array(6), 3));
     const line = new T.Line(geometry, lineMaterial);
@@ -336,27 +340,31 @@ export function createLivingView(world) {
       viewpoint.quaternion.copy(eyeCamera.quaternion);
       const a = l.account(world.player),
         held = l.equipped(world.player)?.definitionId;
+      const definition = s.items[held],
+        waterForm = waterAppearance(definition);
       const found = a.gesture?.find;
       const id = found || held;
       if (eyeItem !== id) {
         if (eyeModel) {
-          if (eyeItem === 'watering-can') eyeModel.removeFromParent();
+          if (clonedForm) eyeModel.removeFromParent();
           else clear(eyeModel);
         }
+        clonedForm = false;
         if (found) {
           eyeModel = group();
           sculpt(eyeModel, (b) => specimen(b, found, 0, 0.38, 0, 1.5));
-        } else if (id === 'watering-can' && sourceCan) {
-          eyeModel = sourceCan.clone();
+        } else if (waterForm && waterForms?.has(waterForm)) {
+          clonedForm = true;
+          eyeModel = waterForms.get(waterForm).clone();
           eyeModel.visible = true;
-        } else eyeModel = heldTool(id);
-        eyeModel.scale.setScalar(id === 'watering-can' ? 0.73 : 1);
-        if (id === 'watering-can') eyeModel.rotation.y = Math.PI;
+        } else eyeModel = heldTool(definition?.heldForm || id);
+        eyeModel.scale.setScalar(clonedForm ? 0.73 : 1);
+        if (clonedForm) eyeModel.rotation.y = Math.PI;
         eyeGrip.add(eyeModel);
         eyeItem = id;
       }
       eyeGrip.rotation.x = found ? -0.23 : -0.7;
-      if (held === 'watering-can' && world.player.mode === 'watering')
+      if (waterForm && world.player.mode === 'watering')
         eyeGrip.rotation.z = -0.34 - world.player.progress * 0.65;
       else eyeGrip.rotation.z = -0.34;
     }
@@ -496,7 +504,7 @@ export function createLivingView(world) {
     },
     dispose() {
       for (const v of actors.values()) if (v.tool) clear(v.tool);
-      if (eyeItem === 'watering-can') eyeModel?.removeFromParent();
+      if (clonedForm) eyeModel?.removeFromParent();
       for (const v of actors.values()) {
         clear(v.vest);
         if (v.prize) clear(v.prize);

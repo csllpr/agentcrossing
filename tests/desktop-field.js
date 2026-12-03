@@ -9,7 +9,21 @@ import { chromium } from 'playwright-core';
 
 const temp = await mkdtemp(join(tmpdir(), 'crossing-field-'));
 const doc = JSON.parse(await readFile(new URL('../content/data/project.json', import.meta.url)));
-for (const map of doc.maps) map.player.starterKit = ['rod', 'net', 'swimwear', 'apple', 'watering-can'];
+doc.lifeKit ??= {};
+doc.lifeKit.items = {
+  ...doc.lifeKit.items,
+  'harbour-can': {
+    id: 'harbour-can',
+    name: 'Harbour caddy',
+    icon: '◈',
+    price: 8,
+    durability: 4,
+    actions: ['water'],
+    appearanceAssetId: 'watering-can',
+  },
+};
+for (const map of doc.maps)
+  map.player.starterKit = ['rod', 'net', 'swimwear', 'apple', 'watering-can', 'harbour-can'];
 const file = join(temp, 'village.json');
 await writeFile(file, JSON.stringify(doc));
 const host = spawn(process.execPath, ['app/host.js'], {
@@ -66,10 +80,32 @@ try {
     };
     await page.goto(url + '/play?map=' + map.id);
     await page.waitForFunction(() => !!window.__playStats);
+    await button('Notebook').click();
+    await button('Pockets').click();
+    const thumbnails = notebook.locator('.pocket-row img.item-icon');
+    assert.equal(await thumbnails.count(), 5);
+    assert.ok(
+      await thumbnails.evaluateAll((images) => images.every((i) => i.complete && i.naturalWidth === 72)),
+    );
+    assert.match(await notebook.textContent(), /◈Harbour caddy/);
+    await capture('pockets');
+    const illustrations = await page.evaluate(async () => {
+      const { lifeItems } = await import('/content/living.js');
+      const { itemIconURL } = await import('/client/item-icons.js');
+      const images = Object.values(lifeItems).map(itemIconURL);
+      return {
+        count: images.length,
+        unique: new Set(images).size,
+        drawn: images.every((url) => url?.startsWith('data:image/png;')),
+      };
+    });
+    assert.equal(illustrations.count, illustrations.unique);
+    assert.ok(illustrations.drawn);
+    await button('Close').click();
     await act('pace', 'run');
     await walk('stream');
     await camera('First person');
-    await act('equip', 'Watering can');
+    await act('equip', 'Harbour caddy');
     await capture('can-eye');
     await act('equip', 'Brook rod');
     await capture('rod-eye');
