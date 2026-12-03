@@ -299,7 +299,7 @@ export function createWorld(project, mapId, startId) {
       return reject('Flower bed outside watering range');
     const tool = equipped(actor);
     if (tool?.durability === 0) return reject('The watering can broke. Equip a working can');
-    if (tool?.definitionId !== 'watering-can' || (action.itemId && action.itemId !== tool.id))
+    if (!world.living.uses(actor, 'water', 'watering-can') || (action.itemId && action.itemId !== tool.id))
       return reject('Equip an owned watering can');
     if (actors.some((r) => r.mode === 'watering' && r.actionTarget === bed.id))
       return reject('Another resident or player is watering this bed');
@@ -328,7 +328,7 @@ export function createWorld(project, mapId, startId) {
         targetId: actor === player ? candidate.id : player.id,
         label: 'Start a conversation',
       });
-    if (actor.location === 'outdoors' && equipped(actor)?.definitionId === 'watering-can') {
+    if (actor.location === 'outdoors' && world.living.uses(actor, 'water', 'watering-can')) {
       for (const p of world.placements) {
         if (p.assetId === 'flower-bed' && !p.wet && distanceTo(actor, p.id) <= WATER_RANGE)
           result.push({ type: 'water', targetId: p.id, itemId: equipped(actor).id, label: 'Water flowers' });
@@ -476,7 +476,13 @@ export function createWorld(project, mapId, startId) {
       r.progress = Math.min(1, r.progress + dt / WATER_SECONDS);
       if (r.progress >= 1) {
         const bed = world.placements.find((p) => p.id === r.actionTarget);
-        if (!bed || bed.wet || distanceTo(r, bed.id) > WATER_RANGE || equipped(r)?.id !== r.activeTool) {
+        if (
+          !bed ||
+          bed.wet ||
+          distanceTo(r, bed.id) > WATER_RANGE ||
+          equipped(r)?.id !== r.activeTool ||
+          !world.living.uses(r, 'water', 'watering-can')
+        ) {
           stop(r, 'Watering conditions changed');
         } else {
           bed.wet = true;
@@ -570,7 +576,7 @@ export function createWorld(project, mapId, startId) {
     token = data.sequence ?? 0;
     if (data.living) world.living.restore(data.living);
     else if (data.version >= 2) throw new Error('Missing saved pockets');
-    if (data.town) world.town.restore(data.town);
+    if (data.town) world.town.restore(data.town, data.terrain);
     else if (data.version >= 2) throw new Error('Missing saved town');
     refreshNavigation();
     for (const actor of actors) {
@@ -578,7 +584,10 @@ export function createWorld(project, mapId, startId) {
         stop(actor, 'Saved destination is blocked');
       if (data.version === 1 && !data.living && actor.mode === 'watering')
         actor.activeTool = equipped(actor)?.id;
-      if (actor.mode === 'watering' && equipped(actor)?.id !== actor.activeTool)
+      if (
+        actor.mode === 'watering' &&
+        (equipped(actor)?.id !== actor.activeTool || !world.living.uses(actor, 'water', 'watering-can'))
+      )
         throw new Error('Saved watering tool missing');
     }
     restored = true;

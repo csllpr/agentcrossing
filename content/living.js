@@ -113,6 +113,21 @@ for (const [id, actions] of Object.entries(toolVerbs)) {
 }
 lifeItems['watering-can'].appearanceAssetId = 'watering-can';
 
+// The held form supplies art and legacy defaults. Explicit authored capabilities
+// determine whether the item can water a target, regardless of its catalog ID.
+export function toolSupports(definition, verb, form) {
+  if (!definition) return false;
+  const heldForm = definition.heldForm || definition.id;
+  const actions = definition.actions ?? lifeItems[heldForm]?.actions;
+  return (verb === 'water' || heldForm === form) && Array.isArray(actions) && actions.includes(verb);
+}
+
+export function waterAppearance(definition) {
+  return toolSupports(definition, 'water', 'watering-can')
+    ? definition.appearanceAssetId || 'watering-can'
+    : null;
+}
+
 export function requiredTool(type, targetId) {
   if (type === 'catch') return targetId === 'life:stream' ? 'swimwear' : 'net';
   if (type === 'surface') return null;
@@ -148,6 +163,13 @@ export function validateLifeKit(project, report) {
       (d.durability !== undefined && !quantity(d.durability))
     )
       report('lifeKit/' + id, 'Expected an item name, icon, positive price and matching ID.');
+    if (
+      d?.actions !== undefined &&
+      (!Array.isArray(d.actions) || !d.actions.every((verb) => typeof verb === 'string' && verb.trim()))
+    )
+      report('lifeKit/' + id, 'Tool actions must be a list of verb IDs.');
+    if (toolSupports(d, 'water', 'watering-can') && !quantity(d.durability))
+      report('lifeKit/' + id, 'A watering tool needs positive durability.');
     if (d?.appearanceAssetId && !project.assets?.some((a) => a.id === d.appearanceAssetId))
       report('lifeKit/' + id, 'Unknown appearance asset.');
   }

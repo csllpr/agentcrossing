@@ -1,4 +1,11 @@
-import { lifeItems, lifeRecipes, starterStock, requiredTool, marketProvider } from '../content/living.js';
+import {
+  lifeItems,
+  lifeRecipes,
+  starterStock,
+  requiredTool,
+  toolSupports,
+  marketProvider,
+} from '../content/living.js';
 import { createSites } from './living-sites.js';
 import { pocketStore, good, refusal, POCKET_LIMIT, STACK_LIMIT, receive } from './pockets.js';
 import { economyActions, storageActions } from './living-economy.js';
@@ -113,10 +120,7 @@ export function createLiving(world, project) {
     const held = equipped(actor),
       definition = held && state.items[held.definitionId];
     return (
-      !!definition &&
-      (definition.heldForm || definition.id) === form &&
-      held.durability !== 0 &&
-      (definition.actions || lifeItems[form]?.actions || []).includes(type)
+      toolSupports(definition, type, form) && (type === 'water' ? held.durability > 0 : held.durability !== 0)
     );
   }
   function entries(actor, targetFilter) {

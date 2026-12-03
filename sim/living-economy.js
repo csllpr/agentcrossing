@@ -197,12 +197,11 @@ export function economyActions(ctx, actor, t, add) {
           { itemId: id },
         );
     if (!p.wet)
-      add('water', 'Water the kitchen garden', () =>
-        withTool(ctx, actor, 'watering-can', () => {
-          p.wet = true;
-          return good('Soaked the soil for the next growing day.');
-        }),
-      );
+      add('water', 'Water the kitchen garden', () => {
+        // The shared request gate checked the equipped instance's water action.
+        p.wet = true;
+        return good('Soaked the soil for the next growing day.' + ctx.wear(actor));
+      });
     if (p.seed && p.stage >= 2)
       add('harvest', 'Harvest turnips', () =>
         exchange({}, { crop: 2 }, 'Harvested two gold turnips.', () => {

@@ -150,3 +150,91 @@ test('walking to a remembered fixture turns to face it upon arrival', () => {
   assert.equal(w.player.mode, 'idle');
   assert.ok(Math.abs(w.player.rotation - (Math.atan2(dx, dz) * 180) / Math.PI) < 1e-6);
 });
+
+test('authored cans share watering eligibility, durable tool instances and their registered appearance', async () => {
+  const { Group } = await import('three');
+  const { wateringView } = await import('../client/watering-view.js');
+  const { validateProject } = await import('../content/index.js');
+  const sheet = structuredClone(project);
+  const canAsset = sheet.assets.find((a) => a.id === 'watering-can');
+  canAsset.recipe = JSON.parse(readFileSync(new URL('../content/models/watering-can.json', import.meta.url)));
+  sheet.assets.push({
+    ...canAsset,
+    id: 'copper-can-model',
+    name: 'Copper tool',
+    recipe: { ...canAsset.recipe, metal: '#b6794a' },
+  });
+  sheet.lifeKit = {
+    items: {
+      'copper-pot': {
+        id: 'copper-pot',
+        name: 'Copper pot',
+        icon: '♧',
+        price: 5,
+        durability: 3,
+        actions: ['water'],
+        appearanceAssetId: 'copper-can-model',
+      },
+      'display-pot': {
+        id: 'display-pot',
+        name: 'Display pot',
+        icon: '○',
+        price: 5,
+        durability: 4,
+        actions: [],
+        appearanceAssetId: 'copper-can-model',
+      },
+    },
+  };
+  const map = sheet.maps[0],
+    spawn = map.spawns[0];
+  delete spawn.toolAssetId;
+  spawn.equipment = ['copper-pot'];
+  map.player.starterKit = ['display-pot', 'copper-pot'];
+  assert.deepEqual(validateProject(sheet), []);
+  const world = createWorld(sheet, map.id);
+  const bed = world.placements.find((p) => p.id === world.resident.targetId);
+  const point = world
+    .navigation(world.player)
+    .route(world.player, world.navigation(world.player).getBox(bed.id))
+    .at(-1);
+  Object.assign(world.player, point, { y: world.navigation(world.player).heightAt(point) });
+  Object.assign(world.resident, point, { y: world.player.y });
+  const playerAccount = world.living.account(world.player);
+  const model = new Group();
+  const view = await wateringView(world.player, model, sheet, world);
+  function equipDefinition(id) {
+    const stack = playerAccount.pockets.find((s) => s.definitionId === id);
+    const entry = world.actions('player').find((a) => a.type === 'equip' && a.instanceId === stack.id);
+    assert.ok(world.request('player', entry).ok);
+    return stack;
+  }
+  equipDefinition('display-pot');
+  view.update();
+  assert.equal(model.userData.waterTools.get('copper-can-model').visible, false);
+  assert.equal(world.request('player', { type: 'water', targetId: bed.id }).ok, false);
+  const owned = equipDefinition('copper-pot');
+  view.update();
+  assert.equal(model.userData.waterTools.get('copper-can-model').visible, true);
+  assert.equal(model.userData.waterTools.get('watering-can').visible, false);
+  const option = world.actions('player').find((a) => a.type === 'water' && a.targetId === bed.id);
+  assert.equal(option.itemId, owned.id);
+  assert.ok(world.request('player', option).ok);
+  world.step(0.5);
+  view.update();
+  assert.ok(view.drops.visible);
+  const resumed = restoreWorld(sheet, world.snapshot());
+  resumed.step(2);
+  assert.equal(resumed.living.equipped(resumed.player).durability, 2);
+  assert.ok(resumed.placements.find((p) => p.id === bed.id).wet);
+  assert.equal(resumed.living.equipped(resumed.resident).durability, 3);
+  // The independent custom can is eligible at the crop plot too.
+  const approach = resumed.request(resumed.resident.id, { type: 'walk', targetId: 'life:patch' });
+  assert.ok(approach.ok);
+  resumed.step(80);
+  const action = resumed
+    .actions(resumed.resident.id)
+    .find((a) => a.type === 'water' && a.targetId === 'life:patch');
+  assert.ok(resumed.request(resumed.resident.id, action).ok);
+  assert.equal(resumed.living.equipped(resumed.resident).durability, 2);
+});
