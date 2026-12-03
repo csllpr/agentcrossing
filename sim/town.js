@@ -1,6 +1,7 @@
+import { validateTownSnapshot, validateTownOccupancy } from './town-snapshot.js';
 import { COTTAGE_STEP } from '../content/plaza-paths.js';
 import { containsFeature, surfaceAt } from '../content/terrain.js';
-import { furniture, siteNames, townSites } from '../content/town-kit.js';
+import { crossingDeck, furniture, overlap, siteNames, townSites } from '../content/town-kit.js';
 import { createNavigation, distance, edgeDistance } from './spatial.js';
 
 const OUT = 'outdoors';
@@ -53,7 +54,7 @@ export function createTown(world, project) {
   const sites = townSites(map);
   const enabled = Boolean(sites.council);
   const cottages = map.placements.filter((p) => COTTAGES.includes(p.assetId));
-  if (enabled && cottages.length < 2) {
+  if (map.id === 'garden-plaza' && cottages.length < 2) {
     // The small template has one authored cottage and a spare guest plot.
     cottages.push({
       id: 'guest-lodge',
@@ -159,7 +160,11 @@ export function createTown(world, project) {
         }),
       );
     if (state.guest.status === 'hosted')
-      fixtures.push(site('rowan', 'guest', 'Rowan • visiting', s.council.x + 1.35, s.council.z, 0.55, 0.5));
+      fixtures.push(
+        site('rowan', 'guest', 'Rowan • visiting', s.council.x + 1.35, s.council.z, 0.55, 0.5, OUT, {
+          permeable: true,
+        }),
+      );
     return fixtures;
   }
   function localFixtures(location) {
@@ -257,11 +262,26 @@ export function createTown(world, project) {
       )
     )
       return false;
-    const reserved = [...fixtures(f.location), ...world.living.targets(a)];
+    return clearOfFixtures(f, exceptId);
+  }
+  function clearOfFixtures(f, exceptId) {
+    const reserved = [
+      ...fixtures(f.location),
+      ...world.living.targets({ location: f.location }).filter((t) => t.kind !== 'loose'),
+    ];
+    // Keep both ends of a paired doorway clear after the last occupant leaves.
+    for (const door of fixtures(f.location)) {
+      if (door.kind === 'exit') reserved.push({ x: 0, z: 2.45, width: 0.64, depth: 0.64 });
+      if (door.kind === 'door') reserved.push({ ...pointFrom(door, 0.58), width: 0.64, depth: 0.64 });
+    }
+    if (f.location === OUT) {
+      for (const placement of map.placements) {
+        const dims = project.assets.find((asset) => asset.id === placement.assetId)?.footprint;
+        if (dims) reserved.push({ ...placement, width: dims[0], depth: dims[1] });
+      }
+    }
     return !reserved.some(
-      (other) =>
-        other.id !== exceptId &&
-        edgeDistance(other, b) < Math.min(other.width ?? 0.3, other.depth ?? 0.3) / 2 + 0.24,
+      (other) => other.kind !== 'guest' && other.id !== exceptId && overlap(f, other, 0.24),
     );
   }
   function travel(a, location, point, rotation) {
@@ -456,7 +476,9 @@ export function createTown(world, project) {
       if (!chest || !inReach(a, chest)) return no('Stand beside the storage box.');
       if (home(chest.house).owner && home(chest.house).owner !== a.id)
         return no('This storage belongs to another resident.');
-      return world.living.storageRequest(a, action);
+      const result = world.living.storageRequest(a, action);
+      if (result.ok && type === 'store') home(chest.house).owner ||= a.id;
+      return result;
     }
     if (!offered) return no('Move closer and check the object, its owner and your supplies.');
     const f = fixtures(location).find((row) => row.id === targetId);
@@ -652,19 +674,11 @@ export function createTown(world, project) {
       }
       case 'build': {
         if (!state.roles[a.id]) return no('Collect a builder permit at the residents’ desk.');
-        const river = map.terrain.features.find((s) => s.id === f.riverId);
-        if (!river) return no('Survey the river again.');
+        const deck = crossingDeck(map, sites.crossing);
+        if (!deck) return no('Survey the river again.');
         state.works.stage = 'open';
         state.works.builder = a.id;
-        buildFeature({
-          id: 'works-crossing',
-          name: 'Community footbridge',
-          kind: 'bridge',
-          x: f.alongX ? river.x : sites.crossing.x,
-          z: f.alongX ? sites.crossing.z : river.z,
-          width: f.alongX ? river.width + 1.2 : 1.6,
-          depth: f.alongX ? 1.6 : river.depth + 1.2,
-        });
+        buildFeature(deck);
         return ok('Community footbridge open');
       }
       case 'depart': {
@@ -712,8 +726,11 @@ export function createTown(world, project) {
           project.characters?.find((c) => c.controllerId === 'gardening') || project.characters?.[0];
         if (!character) return no('This project needs a resident character.');
         const id = state.entrances[f.house] || f.house;
+        let guestId = 'rowan-visitor';
+        for (let suffix = 2; world.actor(guestId); suffix++) guestId = 'rowan-visitor-' + suffix;
         const resident = world.settleResident?.({
-          id: 'rowan-visitor',
+          id: guestId,
+          visualId: 'rowan',
           characterId: character.id,
           name: 'Rowan',
           x: 1.3,
@@ -722,8 +739,8 @@ export function createTown(world, project) {
           location: roomId(id),
         });
         if (!resident) return no('The housing register could not add Rowan.');
-        state.guest = { status: 'settled', home: id };
-        home(id).owner = 'rowan-visitor';
+        state.guest = { status: 'settled', home: id, residentId: guestId };
+        home(id).owner = guestId;
         changed();
         return ok('Rowan moved into ' + f.name);
       }
@@ -797,26 +814,30 @@ export function createTown(world, project) {
       return state;
     },
     snapshot: () => structuredClone(state),
-    restore(saved) {
+    restore(saved, savedTerrain) {
       if (!saved) return;
-      if (
-        saved.version !== 1 ||
-        !Array.isArray(saved.objects) ||
-        !Array.isArray(saved.changes) ||
-        !saved.homes ||
-        !saved.people ||
-        !saved.guest ||
-        !saved.works
-      )
-        throw Error('Invalid town state.');
-      const previous = new Set([...state.changes, ...saved.changes].map((f) => f.id));
-      state = { ...initialState(), ...structuredClone(saved) };
-      if (map.terrain)
-        map.terrain.features = [
-          ...map.terrain.features.filter((f) => !previous.has(f.id)),
-          ...structuredClone(state.changes),
-        ];
-      changed();
+      const base = project.maps.find((m) => m.id === map.id);
+      validateTownSnapshot(saved, world, base, cottages, savedTerrain);
+      const prior = state,
+        terrain = map.terrain?.features;
+      state = structuredClone(saved);
+      try {
+        if (map.terrain)
+          map.terrain.features = [
+            ...structuredClone(base.terrain.features),
+            ...structuredClone(state.changes),
+          ];
+        changed();
+        for (const f of state.objects)
+          if (!clearOfFixtures(f, f.id))
+            throw Error('Invalid town snapshot (obstructed furnishing or arrival)');
+        validateTownOccupancy(world, nav, fixtures, inReach, state.people, enabled);
+      } catch (error) {
+        state = prior;
+        if (map.terrain) map.terrain.features = terrain;
+        changed();
+        throw error;
+      }
     },
   };
 }

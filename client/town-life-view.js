@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { rowanModel } from './rowan.js';
 import { Clay, disposeTree, group, random } from './geometry.js';
 import { surfaceAt } from '../content/terrain.js';
 
@@ -151,13 +152,6 @@ function destinationModel(b, f, state) {
         ]);
       b.stick([0, 0, 0.81], [0, 1.2, 0.81], 0.032, wood);
       b.box([0, 0.042, 0], [1.7, 0.08, 1.57], dark);
-      break;
-    case 'guest':
-      b.cylinder([0, 0.64, 0], 0.25, 0.32, 0.65, green);
-      b.ball([0, 1.17, 0], [0.31, 0.32, 0.28], '#d49770');
-      b.ball([0, 1.42, -0.04], [0.37, 0.13, 0.32], navy);
-      for (const x of [-0.1, 0.1]) b.ball([x, 1.19, 0.26], [0.035, 0.044, 0.025], dark);
-      for (const x of [-0.12, 0.12]) b.box([x, 0.18, 0.03], [0.15, 0.32, 0.2], dark, 0.09);
       break;
     case 'exit':
       b.box([0, 0.026, 0], [1.31, 0.05, 0.45], green, 0.04);
@@ -331,6 +325,7 @@ export function createTownLifeView(scene, world, { player, residents }) {
   const outdoorRoots = scene.children.filter(
     (o) =>
       o !== root &&
+      !o.userData.managesLocations &&
       o !== player &&
       !o.isLight &&
       o.renderOrder !== 10000 &&
@@ -338,6 +333,7 @@ export function createTownLifeView(scene, world, { player, residents }) {
       (o.isGroup || (o.isMesh && !o.isInstancedMesh)),
   );
   const scarves = new WeakMap();
+  const pins = new WeakSet();
   const fullDispose = () => {
     for (const child of root.children.slice()) {
       disposeTree(child);
@@ -388,11 +384,10 @@ export function createTownLifeView(scene, world, { player, residents }) {
       g.rotation.y = (f.rotation * Math.PI) / 180;
       furnitureModel(clay, f);
       destinationModel(clay, f, s);
-      if (f.kind === 'camp') {
-        const guest = group(g, [0.92, 0, 0.46]),
-          figure = new Clay();
-        destinationModel(figure, { kind: 'guest' }, s);
-        figure.finish(guest);
+      if (f.kind === 'camp' || f.kind === 'guest') {
+        const visitor = rowanModel();
+        if (f.kind === 'camp') visitor.position.set(0.96, 0, 0.5);
+        g.add(visitor);
       }
       clay.finish(g);
       if (f.kind === 'lamp' && f.lit) {
@@ -404,6 +399,15 @@ export function createTownLifeView(scene, world, { player, residents }) {
   }
   function pose(a, model) {
     const p = world.town.appearance(a);
+    if (world.town.state.roles[a.id] === 'builder' && !pins.has(model)) {
+      const badge = new Clay(),
+        panel = group(model.userData.body, [0.142, 0.915, 0.247]);
+      badge.box([0, 0, 0], [0.135, 0.135, 0.028], '#e4b968', 0.1, [0, 0, 0.77]);
+      badge.stick([-0.026, -0.026, 0.025], [0.035, 0.033, 0.025], 0.009, '#7e5639');
+      badge.box([0.014, 0.036, 0.026], [0.067, 0.026, 0.019], '#7e5639', 0.04, [0, 0, -0.69]);
+      badge.finish(panel);
+      pins.add(model);
+    }
     if (p.outfit === 'Ferry scarf' && !scarves.has(model)) {
       const scarf = group(model.userData.body),
         b = new Clay();

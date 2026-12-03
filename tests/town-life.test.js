@@ -266,3 +266,133 @@ for (const id of ['garden-plaza', 'alder-bay'])
       },
     );
   }
+
+test('store validation refuses conflicting seats, damaged funding, possessions in missing homes and unsupported town records', async (t) => {
+  const { slotStore } = await import('../content/slots.js');
+  const { restoreWorld } = await import('../sim/world.js');
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const folder = await mkdtemp(join(tmpdir(), 'crossing-civic-write-'));
+  t.after(() => rm(folder, { force: true, recursive: true }));
+  const w = game('alder-bay'),
+    a = w.player,
+    r = w.resident,
+    bench = 'town/bench/square-bench';
+  reach(w, a, bench);
+  perform(w, a, 'sit', bench);
+  reach(w, r, bench);
+  w.actions(r.id);
+  const base = w.snapshot();
+  const store = slotStore(folder, restoreWorld);
+  const first = await store.create({
+    template: { id: 'bay', mapId: w.map.id, name: w.map.name },
+    templateRevision: 'r1',
+    project,
+    snapshot: base,
+  });
+  const prior = await store.load(first.id);
+  for (const corrupt of [
+    (s) => (s.town.version = 3),
+    (s) => (s.terrain.features[0].name += ' unexpected drift'),
+    (s) => (s.town.people[r.id].seat = structuredClone(s.town.people.player.seat)),
+    (s) => (s.player.location = 'room:missing'),
+    (s) => (s.player.x = w.map.width),
+    (s) => (s.player.location = 'room:post-cottage'),
+    (s) => (s.town.entrances['post-cottage'] = 'mint-cottage'),
+    (s) => (s.town.works = { stage: 'ready', funds: 10, builder: null, contributions: { [r.id]: 5 } }),
+    (s) => (s.town.works.builder = 'absent-builder'),
+    (s) => (s.town.guest = { status: 'settled', home: 'post-cottage' }),
+    (s) => (s.town.people.player.paidDay = s.day + 1),
+    (s) => (s.living.chests['town/missing/chest'] = []),
+    (s) => (s.town.roles['nobody'] = 'builder'),
+    (s) => s.town.changes.push({ kind: 'river', id: 'no-site', x: 0, z: 0, width: 1.15, depth: 1.15 }),
+  ]) {
+    const candidate = structuredClone(base);
+    corrupt(candidate);
+    await assert.rejects(store.save(first.id, first.revision, candidate), { status: 422 });
+  }
+  assert.deepEqual(await store.load(first.id), prior);
+});
+
+test('Backstage refuses facilities in a dwelling, on an arrival, or on an unusable bank or ledge', async () => {
+  const { townSites } = await import('../content/town-kit.js');
+  const { validateProject } = await import('../content/index.js');
+  const p = structuredClone(project),
+    m = p.maps.find((m) => m.id === 'alder-bay');
+  m.townSites = townSites(m);
+  assert.deepEqual(validateProject(p), []);
+  for (const [site, point, message] of [
+    ['council', m.placements.find((p) => p.id === 'post-cottage'), /clear ground/],
+    ['pier', m.testStarts.find((s) => s.id === 'harbour-landing'), /arrivals/],
+    ['crossing', m.player, /open river/],
+    ['cliff', m.player, /two clear ledges/],
+  ]) {
+    const save = m.townSites[site];
+    m.townSites[site] = { x: point.x, z: point.z };
+    assert.ok(validateProject(p).some((d) => message.test(d.message)));
+    m.townSites[site] = save;
+  }
+});
+
+test('private cottage storage establishes ownership, preserves exact instances and refuses another actor', () => {
+  const w = game('garden-plaza'),
+    owner = w.player,
+    other = w.resident,
+    door = 'town/door/house-01',
+    chest = 'town/house-01/chest';
+  reach(w, owner, door);
+  perform(w, owner, 'enter', door);
+  reach(w, owner, chest);
+  const item = structuredClone(w.living.account(owner).pockets[0]);
+  perform(w, owner, 'store', chest, { instanceId: item.id });
+  assert.equal(w.town.state.homes['house-01'].owner, owner.id);
+  reach(w, other, door);
+  perform(w, other, 'enter', door);
+  reach(w, other, chest);
+  assert.equal(w.request(other.id, { type: 'retrieve', targetId: chest, instanceId: item.id }).ok, false);
+  const loaded = game(w.map.id, w.snapshot());
+  reach(loaded, loaded.player, door);
+  perform(loaded, loaded.player, 'enter', door);
+  reach(loaded, loaded.player, chest);
+  perform(loaded, loaded.player, 'retrieve', chest, { instanceId: item.id });
+  assert.deepEqual(
+    loaded.living.account(loaded.player).pockets.find((i) => i.id === item.id),
+    item,
+  );
+});
+
+test('insufficient public and private payments leave the survey, room size, balance and inventory intact', () => {
+  const w = game('garden-plaza'),
+    a = w.player;
+  const account = w.living.account(a);
+  assert.ok(w.living.trade(a, { coins: -account.balance }).ok);
+  reach(w, a, 'town/bank/-1');
+  perform(w, a, 'propose', 'town/bank/-1');
+  const survey = structuredClone(w.town.state.works),
+    possessions = structuredClone(account.pockets);
+  assert.equal(w.request(a.id, { type: 'fund', targetId: 'town/bank/-1' }).ok, false);
+  assert.deepEqual(w.town.state.works, survey);
+  reach(w, a, 'town/door/house-01');
+  perform(w, a, 'enter', 'town/door/house-01');
+  assert.equal(w.request(a.id, { type: 'upgrade', targetId: 'town/house-01/exit' }).ok, false);
+  assert.equal(w.town.state.homes['house-01'].expanded, false);
+  assert.equal(account.balance, 0);
+  assert.deepEqual(account.pockets, possessions);
+});
+
+test('a town role, clothing and visitor remain distinct after an ordinary save', async () => {
+  const w = game('garden-plaza'),
+    a = w.player;
+  reach(w, a, 'town/council');
+  perform(w, a, 'permit', 'town/council');
+  const next = game(w.map.id, w.snapshot());
+  assert.equal(next.town.state.roles[a.id], 'builder');
+  const { rowanModel } = await import('../client/rowan.js'),
+    { disposeTree } = await import('../client/geometry.js');
+  const model = rowanModel();
+  assert.equal(model.userData.arms.length, 2);
+  assert.equal(model.userData.legs.length, 2);
+  assert.ok(model.userData.grip.parent === model.userData.arms[0]);
+  disposeTree(model);
+});

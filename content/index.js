@@ -66,7 +66,7 @@ export function validateProject(project) {
     const spawns = records(m.id + '.spawns', m.spawns, localIds);
     const starts = m.testStarts === undefined ? [] : records(m.id + '.testStarts', m.testStarts, localIds);
     validateTerrain(m, report, localIds);
-    validateTownSites(m, report);
+    validateTownSites(m, report, assets);
     for (const start of starts) {
       const owner = m.id + '/' + start.id;
       transform(owner, start);
