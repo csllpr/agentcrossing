@@ -52,11 +52,11 @@ function intersects(start, end, box, clearance = BODY_RADIUS) {
   return true;
 }
 
-export function createNavigation(map, assets) {
-  const boxes = map.placements.flatMap((p) => {
-    const footprint = assets.find((a) => a.id === p.assetId)?.footprint;
+export function createNavigation(map, assets, fixtures = []) {
+  const boxes = [...map.placements, ...fixtures].flatMap((p) => {
+    const footprint = p.footprint || assets.find((a) => a.id === p.assetId)?.footprint;
     if (!footprint) return [];
-    const angle = (p.rotation * Math.PI) / 180;
+    const angle = ((p.rotation || 0) * Math.PI) / 180;
     return [{ ...p, hx: footprint[0] / 2, hz: footprint[1] / 2, cos: Math.cos(angle), sin: Math.sin(angle) }];
   });
   const insideMap = (p) =>
