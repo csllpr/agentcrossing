@@ -408,6 +408,7 @@ export async function mountPlay(
   });
   canvas.__metrics = { intervals, snapshot };
   window.__playStats = canvas.__metrics;
+  let lastWalkTarget, walkLabel;
   let previousLocation,
     lastTime,
     lastText = '',
@@ -496,17 +497,30 @@ export async function mountPlay(
       const mode = state.mode,
         talking = mode === 'talking';
       activity.hidden = largeMap && !talking && nearestDistance > 13;
-      const description = talking
-        ? 'In conversation'
-        : mode === 'watering'
-          ? 'Watering the flowers'
-          : mode === 'walking'
-            ? 'Heading to the flowers'
-            : bed?.wet
-              ? 'Finished watering'
-              : mode === 'waiting'
-                ? 'Taking a break'
-                : 'In the plaza';
+      let description;
+      if (talking) description = 'In conversation';
+      else if (mode === 'watering') description = 'Watering the flowers';
+      else if (mode === 'walking') {
+        if (state.actionTarget !== lastWalkTarget) {
+          const destination = world.targets(state).find((t) => t.id === state.actionTarget);
+          const name = destination?.name || asset(destination?.assetId)?.name || 'destination';
+          walkLabel =
+            state.actionTarget === bed?.id && bed?.assetId === 'flower-bed'
+              ? 'Heading to the flowers'
+              : 'Walking to ' + name;
+          lastWalkTarget = state.actionTarget;
+        }
+        description = walkLabel;
+      } else if (
+        state.lastOutcome?.status === 'completed' &&
+        !['wait', 'listen', 'walk', 'water', 'talk'].includes(state.lastOutcome.action)
+      ) {
+        description =
+          state.lastOutcome.action === 'request' && bed?.wet
+            ? 'Finished watering · Asked for an apple'
+            : state.lastOutcome.reason;
+      } else
+        description = bed?.wet ? 'Finished watering' : mode === 'waiting' ? 'Taking a break' : 'In the plaza';
       const signature = state.id + ':' + description + ':' + (world.dialogue?.index ?? '');
       if (lastText !== signature) {
         lastText = signature;

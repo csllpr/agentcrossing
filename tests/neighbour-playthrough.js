@@ -84,6 +84,7 @@ export async function playNeighbours({
     window.__playStats.snapshot().residents.some((r) => r.id === 'robin-spawn' && r.mode === 'walking'),
   );
   assert.ok((await page.locator('.destination-pin').textContent()).includes('Robin'));
+  await page.locator('.activity-value').filter({ hasText: 'Walking to Market counter' }).waitFor();
   await go(counter);
   await page.waitForFunction(
     () => window.__playStats.snapshot().residents.some((r) => r.id === 'robin-spawn' && r.mode === 'waiting'),
@@ -95,6 +96,7 @@ export async function playNeighbours({
   await selector.selectOption(robin);
   await guide.locator('[data-verb="buy"]').filter({ hasText: 'Buy Gold turnip' }).click();
   await closed();
+  await page.locator('.activity-value').filter({ hasText: 'Bought Gold turnip' }).waitFor();
   await capture('resident-shopping');
   await save();
   const completed = await saved(),
