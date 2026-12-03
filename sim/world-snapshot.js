@@ -12,6 +12,10 @@ function damaged(field) {
 
 export function validateSnapshot(data, world) {
   if (![1, 2].includes(data?.version)) throw new Error('Unsupported gameplay snapshot version');
+  if (data.version === 2 && (
+    !positiveCount(data.day) || data.day < 1 || !minute(data.calendarMinute) ||
+    !positiveCount(data.sequence) || data.living?.day !== data.day
+  )) damaged('played calendar');
   if (
     data.mapId !== world.map.id ||
     !Number.isFinite(data.time) ||

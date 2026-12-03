@@ -76,6 +76,9 @@ test('an older snapshot defaults its calendar and a lighting scrub never awards 
 test('reject unsupported, malformed and internally inconsistent gameplay snapshots', () => {
   const base = saved(createWorld(project, 'garden-plaza'));
   const damaged = [
+    s => { delete s.calendarMinute; },
+    s => { delete s.sequence; },
+    s => { s.living.day++; },
     (s) => {
       s.version = 99;
     },
