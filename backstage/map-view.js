@@ -19,7 +19,7 @@ export function drawMap(map, project, selectedId, view) {
   const links = overlays.targets
     ? map.spawns
         .map((s) => {
-          const t = map.placements.find((p) => p.id === s.targetId);
+          const t = map.placements.find((p) => p.id === (s.assignment?.targetId ?? s.targetId));
           return t
             ? '<path d="M' +
                 s.x +
@@ -64,7 +64,7 @@ export function drawMap(map, project, selectedId, view) {
       : '';
     // The rounded border is the simulation's allowed distance from the oriented bed.
     const targetZone =
-      overlays.targets && map.spawns.some((s) => s.targetId === p.id)
+      overlays.targets && map.spawns.some((s) => (s.assignment?.targetId ?? s.targetId) === p.id)
         ? '<rect x="' +
           (-w / 2 - WATER_RANGE) +
           '" y="' +

@@ -1,3 +1,5 @@
+import { lifeStations, validateLifeKit } from './living.js';
+import { townSites, validateTownSites } from './town-kit.js';
 import { validateTemplates } from './templates.js';
 import { BODY_RADIUS, validateTerrain } from './terrain.js';
 
@@ -62,6 +64,7 @@ export function validateProject(project) {
     const spawns = records(m.id + '.spawns', m.spawns, localIds);
     const starts = m.testStarts === undefined ? [] : records(m.id + '.testStarts', m.testStarts, localIds);
     validateTerrain(m, report, localIds);
+    validateTownSites(m, report);
     for (const start of starts) {
       const owner = m.id + '/' + start.id;
       transform(owner, start);
@@ -99,13 +102,25 @@ export function validateProject(project) {
     for (const s of spawns) {
       transform(m.id + '/' + s.id, s);
       reference(s.id, 'characterId', s.characterId, knownCharacters);
-      reference(s.id, 'toolAssetId', s.toolAssetId, knownAssets);
-      const target = placements.find((p) => p.id === s.targetId);
-      if (!target || target.assetId !== 'flower-bed')
-        report(s.id, 'targetId must reference a flower bed on this map (' + s.targetId + ').');
+      if (s.toolAssetId != null) reference(s.id, 'toolAssetId', s.toolAssetId, knownAssets);
+      const assignment = s.assignment ?? (s.targetId ? { type: 'water', targetId: s.targetId } : null);
+      if (assignment) {
+        const target = placements.find((p) => p.id === assignment.targetId);
+        const fixture = String(assignment.targetId).split(':');
+        const knownSite = fixture[0] === 'life' && Object.hasOwn(lifeStations,fixture[1]) ||
+          (/^town\/(?:council|ferry|bank\/[+-]?1|cliff\/[+-]?1)$/.test(assignment.targetId) &&
+            Object.keys(townSites(m)).length > 0);
+        if (!nonEmpty(assignment.type) || (!target && !knownSite) ||
+            (assignment.type === 'water' && target?.assetId !== 'flower-bed' && assignment.targetId !== 'life:patch'))
+          report(s.id, 'Invalid activity or target (' + assignment.targetId + ').');
+      }
+
     }
   }
-  if (project) validateTemplates(project, report);
+  if (project) {
+    validateTemplates(project, report);
+    validateLifeKit({...project, maps: maps.map(m => ({...m, spawns:list(m.spawns).filter(Boolean)})), assets}, report);
+  }
   return issues;
 }
 
@@ -115,8 +130,10 @@ export function usages(project, id, mapId) {
   const results = [];
   if (mapId !== undefined) {
     const map = project.maps.find((record) => record.id === mapId);
+    for (const [kind,site] of Object.entries(map?.lifeStations ?? {}))
+      if (site.placementId === id) results.push({kind:'facility',mapId,placementId:id,label:lifeStations[kind]});
     for (const spawn of map?.spawns || []) {
-      if (spawn.targetId === id)
+      if ((spawn.assignment?.targetId ?? spawn.targetId) === id)
         results.push({ kind: 'target', mapId, placementId: spawn.id, label: map.name + ' / ' + spawn.id });
     }
     return results;
@@ -127,11 +144,15 @@ export function usages(project, id, mapId) {
   for (const m of project.maps) {
     const add = (kind, p) =>
       results.push({ kind, mapId: m.id, placementId: p.id, label: m.name + ' / ' + p.id });
+    for (const [kind, site] of Object.entries(m.lifeStations ?? {})) {
+      if (mapId === undefined && site.placementId && m.placements.find(p => p.id === site.placementId)?.assetId === id)
+        results.push({kind:'facility',mapId:m.id,placementId:site.placementId,label:m.name + ' / ' + lifeStations[kind]});
+    }
     if (m.player.assetId === id) results.push({ kind: 'player', mapId: m.id, label: m.name + ' / player' });
     for (const p of m.placements) if (p.assetId === id) add('placement', p);
     for (const s of m.spawns) {
       if (s.characterId === id) add('spawn', s);
-      if (s.toolAssetId === id) add('tool', s);
+      if (s.toolAssetId === id || s.equipment?.some(e => (e.definitionId ?? e) === id)) add('tool',s);
     }
   }
   return results;
