@@ -794,3 +794,6 @@
     display: block;
   }
 }
+.kit-record {margin:0 0 18px;border:1px solid #cbd3c1;border-radius:12px;padding:12px 16px;background:#fffdf3}
+.kit-record legend {font-weight:650}.kit-record>select {margin:4px 0 10px;width:100%}
+.kit-record small[role=status] {color:#90462e}.kit-record textarea {min-height:56px}

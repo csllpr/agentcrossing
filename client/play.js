@@ -107,6 +107,7 @@ export async function mountPlay(
   scene.add(player, playerWater.drops);
   for (const view of residents) scene.add(view.model, view.drops);
   const livingView = createLivingView(world);
+  livingView.bindFirstPerson?.(firstPerson.camera);
   scene.add(livingView.group);
   livingView.bindActor(world.player, player);
   for (const view of residents) livingView.bindActor(view.state, view.model);
@@ -572,7 +573,7 @@ export async function mountPlay(
     }
     livingView.update(camera === firstPerson.camera);
     townView.update();
-    renderer.render(scene, camera);
+    renderer.render(livingView.underwaterScene || scene, camera);
     raf = requestAnimationFrame(frame);
   }
   frame(performance.now());

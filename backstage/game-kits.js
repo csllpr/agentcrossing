@@ -1,3 +1,4 @@
+import { recordEditors } from './kit-records.js';
 import { worldTemplates } from '../content/templates.js';
 import { lifeItems, lifeRecipes, lifeStations, starterStock } from '../content/living.js';
 import { townKitInspector } from './town-kit.js';
@@ -18,7 +19,7 @@ function editor(key, name, value) {
     '">Apply changes</button></details>'
   );
 }
-export function gameKits(project, map) {
+export function gameKits(project, map, selected) {
   const kit = project.lifeKit ?? {};
   const catalog = { ...lifeItems, ...kit.items };
   const controls =
@@ -67,7 +68,7 @@ export function gameKits(project, map) {
       )
       .join('') +
     '</select></label></header><div class="kit-columns"><section><h2>Starting conditions</h2>' +
-    controls +
+    recordEditors(project, map, selected) + '<details class="kit-editor"><summary>Project records</summary>' + controls + '</details>' +
     townKitInspector(map) +
     '</section><section><h2>Items and usages</h2><ul>' +
     records +

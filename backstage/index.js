@@ -1,3 +1,4 @@
+import { applyRecord } from './kit-records.js';
 import { applyKit, gameKits } from './game-kits.js';
 import { townSites } from '../content/town-kit.js';
 import { defaultMap, validateProject, usages } from '../content/index.js';
@@ -744,7 +745,7 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
           : s.tab === 'assets' && a
             ? assetContent(a)
             : s.tab === 'kits'
-              ? gameKits(s.draft, m)
+              ? gameKits(s.draft, m, s.kitSelection)
               : '<p class="bs-muted">Record unavailable.</p>') +
       '</div>' +
       (modal
@@ -834,6 +835,17 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
     if (busy) return;
     if (!['catalog', 'terrain-catalog', 'overlays'].includes(action)) menu = '';
     switch (action) {
+      case 'apply-record': {
+        const panel = el.closest('[data-record]');
+        try {
+          const copy = clone(s.draft);
+          applyRecord(copy, find(copy.maps,m.id), panel);
+          const issues = validateProject(copy);
+          if (issues.length) throw Error(issues.map(i=>i.owner + ' · ' + i.message).join(' / '));
+          edit(() => { s.draft = copy; });
+        } catch (error) { panel.querySelector('[role="status"]').textContent = error.message; }
+        return;
+      }
       case 'apply-kit': {
         const area = root.querySelector('[data-kit="' + id + '"]');
         try {
@@ -1074,6 +1086,10 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
     if (t.matches('[data-kit]')) {
       t.setCustomValidity('');
       return;
+    }
+    if (t.dataset.recordSelect) {
+      (s.kitSelection ??= {})[t.dataset.recordSelect] = t.value;
+      render(); return;
     }
     if (t.matches('[data-kit-map]')) {
       if (s.mapId !== t.value) {
