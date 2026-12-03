@@ -60,7 +60,7 @@ export function createTown(world, project) {
       name: 'Guest lodge',
       assetId: 'house',
       x: 11.65,
-      z: 0,
+      z: 8.0,
       rotation: 180,
       lodge: true,
     });

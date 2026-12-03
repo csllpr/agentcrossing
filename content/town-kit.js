@@ -2,14 +2,14 @@
 // channel; the cliff marker straddles a north- or south-facing terrace edge.
 export const townLayouts = {
   'garden-plaza': {
-    council: { x: -9.6, z: 2.4 },
+    council: { x: -9.6, z: -1.8 },
     pier: { x: -6.4, z: 8.8 },
     crossing: { x: 7.8, z: 5.6 },
     cliff: { x: -1, z: -5 },
   },
   'alder-bay': {
     council: { x: -2, z: -2.5 },
-    pier: { x: 3.5, z: 43.8 },
+    pier: { x: 6.75, z: 43.9 },
     crossing: { x: 26, z: -6 },
     cliff: { x: -11, z: -24 },
   },

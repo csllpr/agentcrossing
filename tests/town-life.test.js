@@ -144,3 +144,16 @@ for (const mapId of ['garden-plaza', 'alder-bay']) {
     );
   }
 }
+
+test('town facilities preserve authored arrival clearance and the plaza regression circuit', () => {
+  for (const map of project.maps) {
+    const world = game(map.id);
+    const nav = world.navigation(world.player);
+    for (const p of [map.player,...map.spawns,...(map.testStarts || [])]) assert.ok(nav.clear(p,p),p.id);
+    if (map.id === 'garden-plaza') {
+      assert.ok(nav.clear({x:-10.5,z:2},{x:11,z:2}));
+      assert.ok(nav.clear({x:-10,z:2},{x:-10,z:1.25}));
+      assert.ok(nav.clear({x:3,z:2},{x:3,z:-6}));
+    }
+  }
+});
