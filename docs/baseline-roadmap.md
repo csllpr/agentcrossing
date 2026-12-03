@@ -1,20 +1,16 @@
 # Baseline playable game
 
-**Status on 4 December 2026, audited at `d898e80`.** Alder Bay is a playable outdoor test town. Its gardening scenario proves that a resident can choose an activity, stop for a conversation and resume. The next release should prove that a player and a resident can act on the **same object under the same rules**, and that the result survives quitting the game.
+**Release status · 4 December 2026.** All five milestones are implemented. From Games, start in Alder Bay or Garden Plaza, equip a tool in the notebook, and walk to a fixture using Places. Save & Quit records the active game. Continue returns to the last saved town and Load opens an earlier slot.
 
-The proposed baseline targets the breadth of ordinary *Animal Crossing: New Horizons* activities. Each family below gets a small, original, working set of objects. One fish that can be caught, carried, sold or donated exercises more of the baseline than twenty decorative fish models. Writing, resident personalities and art direction remain with the author.
-
-## Implementation status
-
-| Area | Working today | Gap to baseline |
+| Milestone | Delivered | Reproducible evidence |
 | --- | --- | --- |
-| World and presentation | Two authored maps. Alder Bay has 93 placements, 44 terrain features, eight test starts and three active residents. Both cameras support walking, slopes, bridges, conversation and day/night lighting. | Playable interiors, usable fixtures, resource production and persistent changes to the town. |
-| Player and residents | The player steers and initiates or dismisses talk. Each resident has a bounded observation, its own decision token and an interruptible activity. Resident proposals currently support `walk`, `water`, `listen` and `wait`. Walking proposals target the assigned dry flower bed. Watering checks the can, distance and competition, then commits wetness on completion. | A player cannot equip the can and water. Residents cannot initiate the current conversation. Input and controllers need a common way to discover, request and execute object interactions. [Simulation](../sim/world.js) · [Controller contract](../residents/index.js) · [Player input](../client/play.js) |
-| Content and Backstage | Fifteen registered model assets, stable placement IDs, editable maps and characters, previews, reverse references, undo/redo and validated project saves. Stalls, benches, fruit trees and cottages have models and footprints. | Buying from a stall, sitting on a bench, harvesting a tree and entering a cottage each need simulation behavior. The current spawn schema requires a tool and a flower-bed target. Item definitions, item instances, recipes, services and general activity assignments need authoring support. [Content schema](../content/index.js) · [Current catalog](../content/data/project.json) |
-| Persistence | Backstage writes authored JSON atomically with revision checks. Play preferences remember camera, volume and clock-test settings in the browser. Every Play launch constructs a fresh runtime instance. | Gameplay save slots, Save & Quit, Load/Continue and restoration of current progress. A wet bed in Play is dry again on restart. [Project store](../content/store.js) · [Composition root](../app/main.js) |
-| Starting worlds | A map URL chooses Alder Bay or Garden Plaza. A test start chooses a player pose and restarts that map. | New Game needs to show available world templates, initialize starter contents and create an independent persistent game. A district start within Alder Bay still refers to the same town. |
+| First persistent game | Shared actor requests, owned cans, interruptible watering, independent slots, frozen templates and restored walks, watering progress and dialogue. | [Cold Chrome and host restarts](../tests/desktop-continuation.js) · [Slot integrity and write conflicts](../tests/slots.test.js) |
+| Make a living | Instance-based pockets, finite resources and stock, crop and flower growth, recipes, a kitchen, storage, market orders and receipts. | [Player and resident scenarios](../tests/activity-coverage.test.js) · [Browser economy loop](../tests/desktop-life.js) |
+| Collect and belong | Reciprocal favours and mail, group leisure, timed catches, river diving, excavation, balloon gifts and a donation journal. | [Field scenarios](../tests/living.test.js) · [Headed fishing, diving and museum visits](../tests/desktop-field.js) |
+| Live in and change the town | Enterable cottages, usable furniture and clothing, patterns, construction, a ferry destination, recruitment, a daily survey and the Shell Fair. | [Town scenarios](../tests/town-life.test.js) · [Civic browser playthrough](../tests/civic-playthrough.js) |
+| Baseline acceptance | Both templates support the activity families below. Backstage edits future templates. Saved games retain their starting project and model recipes. | [Release checks and visual evidence](baseline-acceptance.md) · [Backstage kit editing](../tests/desktop-kits.js) · [Original editor and gardening regression](../tests/desktop-acceptance.js) |
 
-**Verification.** A clean checkout passed `npm ci`, all 37 headless tests and the headed desktop acceptance run. The trace recorded interruption at 0.85 s and completed watering at 13.58 s. Desktop acceptance restarted the browser and host and recovered **Backstage edits**. Gameplay continuation is a future acceptance gate. [Scenario tests](../tests/scenarios.test.js) · [Town tests](../tests/town.test.js) · [Desktop replay](../tests/desktop-acceptance.js)
+The following sections preserve the release specification and acceptance criteria. The original outdoor gardening prototype was audited at `d898e80`.
 
 ## First implementation target
 
@@ -42,7 +38,7 @@ Nintendo presents pictured island layouts during onboarding. For Agent Crossing,
 
 ## Interaction and asset coverage
 
-These are **proposed baseline deliverables**. Traversal, conversation, watering, the lighting clock and authored terrain have working pieces today. The other rows describe future gameplay. Shared verbs describe what an eligible actor can attempt. A resident can be a customer, recipient, maker or donor. A service provider can own stock or accept donations. Eligibility comes from the actor's capabilities, inventory, role and permissions. For every row, run a player case and a controller-driven resident case. A human button press and an NPC decision can time the same cast or swing differently. Both use the same preconditions, cost and outcome. Test refusal, interruption or contention wherever it applies.
+These are the baseline interaction families and their release proofs. Shared verbs describe what an eligible actor can attempt. A resident can be a customer, recipient, maker or donor. A service provider can own stock or accept donations. Eligibility comes from the actor's capabilities, inventory, role and permissions. For every row, run a player case and a controller-driven resident case. A human button press and an NPC decision can time the same cast or swing differently. Both use the same preconditions, cost and outcome. Test refusal, interruption or contention wherever it applies.
 
 | Feature family | Shared actions | Minimum objects and presentation assets | Playable proof |
 | --- | --- | --- | --- |
@@ -74,4 +70,4 @@ For each kit, author the item/object rules and stable IDs, world and held forms 
 | 4. Live in and change the town | Interiors, seating, storage, clothing, decoration, patterns, civic projects, travel/recruitment, one daily goal and one seasonal event. Complete the corresponding object kits in Backstage. | Furnish a home, visit and return, settle a resident and open a new route. Reload and traverse the changed town with both actors. |
 | 5. Baseline acceptance | Run the entire coverage table on both templates, inspect asset/state gaps, exercise old saves and replay the original gardening and editor regression suite. | A fresh installation can start either world, complete its ordinary-life loops, quit and continue. Every baseline action has an eligible actor, a reachable target, original assets, a visible outcome and a passing scenario. |
 
-Milestone 1 is the next implementation unit. It makes the first shared verb and the first durable world independently testable before later features add more state to preserve.
+The release replay instructions cover both starter towns, the cold-save checkpoints, the visual tour and the original editor suite. [Baseline acceptance](baseline-acceptance.md)

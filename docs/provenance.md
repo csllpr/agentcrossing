@@ -9,3 +9,5 @@ The Alder Bay street plan, civic hall, stalls, benches, pines, wayposts, cottage
 Three.js is distributed under MIT. DM Sans and DM Serif Text are distributed under the SIL Open Font License and served locally through Fontsource. Dependency versions are pinned in the project lockfile and each installed package carries its license. Playwright Core is an Apache-2.0 development dependency for desktop verification.
 
 The accompanying threejs-game-craft notes were present in the workspace at initialization. Their upstream notices and license files are retained in that directory.
+
+The field facilities, shopkeeper, inventory illustrations, held tools, catch models, underwater habitat, room furnishings and ferry destination were drawn or modelled for Agent Crossing. Template pictures and the baseline acceptance frames are captures of the local game. [Browser playthrough](baseline-acceptance.md)

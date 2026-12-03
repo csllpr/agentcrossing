@@ -1,6 +1,6 @@
 # Agent Crossing
 
-Alder Bay is the default outdoor town for gameplay tests and new content. Its eight neighbourhood test starts share one walkable 112 × 96 m map. Robin works in Market Square, June tends Kitchen Garden, and Ellis works in East Orchard.
+Start an independent town in Alder Bay or Garden Plaza. Garden, trade and collect alongside residents, furnish a cottage, and take the ferry to Shell Cay. Alder Bay also has eight named district starts for authoring playtests.
 
 [Implementation status and baseline gameplay roadmap](docs/baseline-roadmap.md)
 
@@ -13,9 +13,19 @@ npm ci
 npm start
 ```
 
-Open [Play](http://127.0.0.1:4173/play) or [Backstage](http://127.0.0.1:4173/backstage). The header switches between them. From a stopped host, `npm run play` or `npm run backstage` starts the host and opens that entry point in your default browser. Set `PORT` to choose a different port. Dependencies, models and fonts are served locally after installation.
+Open [Games](http://127.0.0.1:4173/games) to start or continue a saved town. Open [Backstage](http://127.0.0.1:4173/backstage) to edit starting conditions. From a stopped host, `npm run play` or `npm run backstage` starts the host and opens that entry point in your default browser. Set `PORT` to choose a different port. Dependencies, models and fonts are served locally after installation.
 
-Three.js gives the game and asset inspector the same WebGL rendering path. Native ES modules let Node run the simulation, resident decisions and tests directly. A small loopback Node host gives the editor durable project-file saves.
+Three.js gives the game and asset inspector the same WebGL rendering path. Native ES modules let Node run the simulation, resident decisions and tests directly. The loopback Node host stores the authored project and revision-checked game slots on disk.
+
+## Play a saved town
+
+Choose **New Game**, then a template. Move with WASD, use **X** for the displayed nearby action and **E** to talk. Press **F** or choose **Notebook** for more actions, pockets, places and the journal. Choose a place to walk there. When a neighbour is in reach, the actor selector lets you invite them to do an activity through their controller.
+
+For a first outing, equip the axe, visit the apple orchard and chop twice. Pick up the wood, visit the joiner’s bench, learn the chair recipe and craft a chair. Take it to the market, sell it and check the receipt in your journal. The residents’ desk offers a home kit, ferry ticket, builder permit and survey.
+
+Use **Save & Quit** before closing the browser. **Continue** opens the most recently saved slot. **Load** shows the other towns with their day and time. The calendar advances during play. Clock scrubbing previews the lighting and growth advances at played day boundaries. The host keeps slot files in `.agent-crossing/slots/` beside the project file, or in the directory selected by `AGENT_CROSSING_SLOTS`.
+
+Backstage’s **Game kits** tab edits templates, arrival pockets, item definitions, recipes, market stock and facility positions. **Play this map**, direct map links and named starts launch disposable playtests. [Baseline release checks](docs/baseline-acceptance.md)
 
 ## Explore Alder Bay
 

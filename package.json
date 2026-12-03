@@ -11,7 +11,8 @@
     "play": "node app/host.js --open /games",
     "backstage": "node app/host.js --open /backstage",
     "test": "node --test tests/*.test.js",
-    "trace": "node app/trace.js"
+    "trace": "node app/trace.js",
+    "acceptance": "node tests/baseline-acceptance.js"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "5.3.0",
