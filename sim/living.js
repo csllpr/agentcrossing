@@ -6,183 +6,326 @@ import { fieldActions, personalField, socialActions, advanceField } from './livi
 import { surfaceAt } from '../content/terrain.js';
 import { createNavigation, distance } from './spatial.js';
 
+import { validateLivingSnapshot } from './living-snapshot.js';
+
 export function createLiving(world, project) {
   const kit = project.lifeKit || {};
   const state = {
-    version:1, next:0, items:structuredClone({...lifeItems,...kit.items}),
-    recipes:structuredClone({...lifeRecipes,...kit.recipes}), sites:createSites(world,project),
-    actors:{}, ground:[], storage:[], chests:{}, stock:{...starterStock,...kit.stock}, stockQuota:{...starterStock,...kit.stock},
-    ledger:[], orders:[], day:world.day || 1, fruit:3, timber:3, ore:3, trunk:'tree',
-    plot:{weed:true,seed:false,stage:0,wet:false,flowers:[]}, pit:{open:false,fossil:true,buried:null},
-    museum:{}, fish:2, bugs:2, creatures:2, balloon:true, favours:[], green:null, random:23569,
+    version: 1,
+    next: 0,
+    items: structuredClone({ ...lifeItems, ...kit.items }),
+    recipes: structuredClone({ ...lifeRecipes, ...kit.recipes }),
+    sites: createSites(world, project),
+    actors: {},
+    ground: [],
+    storage: [],
+    chests: {},
+    stock: { ...starterStock, ...kit.stock },
+    stockQuota: { ...starterStock, ...kit.stock },
+    ledger: [],
+    orders: [],
+    day: world.day || 1,
+    fruit: 3,
+    timber: 3,
+    ore: 3,
+    trunk: 'tree',
+    plot: { weed: true, seed: false, stage: 0, wet: false, flowers: [] },
+    pit: { open: false, fossil: true, buried: null },
+    museum: {},
+    fish: 2,
+    bugs: 2,
+    creatures: 2,
+    balloon: true,
+    favours: [],
+    green: null,
+    random: 23569,
   };
   const store = pocketStore(state);
-  const nav = createNavigation(world.map,project.assets);
-  const {account,equipped,trade,wear} = store;
+  const nav = createNavigation(world.map, project.assets);
+  const navigation = (actor) => world.navigation?.(actor) || nav;
+  const { account, equipped, trade, wear } = store;
   function addActor(actor) {
     const isPlayer = actor === world.player;
     const kit = (isPlayer ? actor.starterKit : actor.equipment) ?? [
-      ...(isPlayer || actor.toolAssetId==='watering-can' ? ['watering-can'] : []),
-      'apple','shovel','axe','seed','bait',
+      ...(isPlayer || actor.toolAssetId === 'watering-can' ? ['watering-can'] : []),
+      'apple',
+      'shovel',
+      'axe',
+      'seed',
+      'bait',
     ];
-    state.actors[actor.id] = {balance:60,pockets:[],held:null,energy:0,recipes:[],journal:[],
-      mail:[],relationships:{},cast:null,swimming:false,diving:false,emote:null};
+    state.actors[actor.id] = {
+      balance: 60,
+      pockets: [],
+      held: null,
+      energy: 0,
+      recipes: [],
+      journal: [],
+      mail: [],
+      relationships: {},
+      cast: null,
+      swimming: false,
+      diving: false,
+      emote: null,
+    };
     for (const entry of kit) {
-      const id = typeof entry==='string' ? entry : entry.definitionId;
-      const result = trade(actor,{give:{[id]:entry.count || 1}});
-      if (!result.ok) throw new Error('Starter kit: '+result.reason);
+      const id = typeof entry === 'string' ? entry : entry.definitionId;
+      const result = trade(actor, { give: { [id]: entry.count || 1 } });
+      if (!result.ok) throw new Error('Starter kit: ' + result.reason);
     }
     if (!isPlayer) {
-      const first = account(actor).pockets.find(s=>state.items[s.definitionId]?.durability);
-      account(actor).held=first?.id || null;
+      const first = account(actor).pockets.find((s) => state.items[s.definitionId]?.durability);
+      account(actor).held = first?.id || null;
     }
   }
-  for (const actor of [world.player,...world.residents]) addActor(actor);
+  for (const actor of [world.player, ...world.residents]) addActor(actor);
   if (world.resident) {
-    state.pouchOwner=world.resident.id;
-    const p=state.sites.find(t=>t.kind==='mailbox');
-    if(p)state.ground.push({id:'life:lost-pouch',x:p.x+.45,z:p.z+.4,location:'outdoors',
-      stack:{id:'item-'+ ++state.next,definitionId:'lost-pouch',count:1}});
+    state.pouchOwner = null;
+    const p = state.sites.find((t) => t.kind === 'mailbox');
+    if (p)
+      state.ground.push({
+        id: 'life:lost-pouch',
+        x: p.x + 0.45,
+        z: p.z + 0.4,
+        location: 'outdoors',
+        stack: { id: 'item-' + ++state.next, definitionId: 'lost-pouch', count: 1 },
+      });
   }
-  const site = kind => state.sites.find(s=>s.kind===kind);
-  const nextId = ()=>'item-'+ ++state.next;
-  const fmt = id=>state.items[id]?.name || id;
-  const ctx = {world,state,...store,site,nextId,fmt,addActor};
+  const site = (kind) => state.sites.find((s) => s.kind === kind);
+  const nextId = () => 'item-' + ++state.next;
+  const fmt = (id) => state.items[id]?.name || id;
+  const ctx = { world, state, ...store, site, nextId, fmt, addActor };
   function targets(actor) {
-    const room=actor?.location || 'outdoors';
-    return [...(room==='outdoors'?state.sites:[]),...state.ground.filter(d=>d.location===room).map(d=>({...d,kind:'loose',name:fmt(d.stack.definitionId),width:.2,depth:.2}))];
+    const room = actor?.location || 'outdoors';
+    return [
+      ...(room === 'outdoors' ? state.sites : []),
+      ...state.ground
+        .filter((d) => d.location === room)
+        .map((d) => ({ ...d, kind: 'loose', name: fmt(d.stack.definitionId), width: 0.2, depth: 0.2 })),
+    ];
   }
-  function close(actor,target) {
-    if (target.placementId) return world.distanceTo(actor,target.placementId) <= 1.7;
-    return distance(actor,target)<=1.85 && nav.terrainConnected(actor,target);
+  function close(actor, target) {
+    if (target.placementId) return world.distanceTo(actor, target.placementId) <= 1.7;
+    return distance(actor, target) <= 1.85 && navigation(actor).terrainConnected(actor, target);
   }
   function entries(actor, targetFilter) {
     if (!account(actor)) addActor(actor);
-    const out=[];
-    const a=account(actor);
-    let targetId='life:pockets';
-    const add=(type,label,run,fields={})=>out.push({action:{type,targetId,label,...fields},run});
-    const ownInstance=(s)=>({instanceId:s.id});
-    if (!targetFilter || targetFilter===targetId) {
-      personalField(ctx,actor,add);
-      if(a.held) add('stow','Stow held tool',()=>{a.held=null;return good('Tool stowed.');});
+    const out = [];
+    const a = account(actor);
+    let targetId = 'life:pockets';
+    const add = (type, label, run, fields = {}) =>
+      out.push({ action: { type, targetId, label, ...fields }, run });
+    const ownInstance = (s) => ({ instanceId: s.id });
+    if (!targetFilter || targetFilter === targetId) {
+      personalField(ctx, actor, add);
+      if (a.held && !a.swimming)
+        add('stow', 'Stow held tool', () => {
+          a.held = null;
+          return good('Tool stowed.');
+        });
       for (const s of a.pockets) {
-        const id=s.definitionId;
-        if ((state.items[id].durability || id==='swimwear') && s.id!==a.held)
-          add('equip','Equip '+fmt(id),()=>{if(s.durability===0)return refusal('This tool is broken. Replace it at the market.');
-            a.held=s.id;return good('Equipped '+fmt(id)+'.');},ownInstance(s));
-        if (['apple','dish','crop'].includes(id)) add('eat','Eat '+fmt(id),()=>{
-          const r=trade(actor,{take:{[id]:1}}); if(!r.ok)return r;
-          a.energy+=id==='dish'?3:1;return good('Energy is now '+a.energy+'.');
-        },{itemId:id});
-        add('drop','Drop '+fmt(id),()=>{
-          const stack=a.pockets.splice(a.pockets.indexOf(s),1)[0];
-          if (s.id===a.held) a.held=null;
-          state.ground.push({id:'life:drop-'+ ++state.next,x:actor.x,z:actor.z,location:actor.location || 'outdoors',stack});
-          return good('Dropped '+fmt(id)+'.');
-        },ownInstance(s));
-        if(s.count>1) add('split','Split '+fmt(id)+' stack',()=>{
-          if(a.pockets.length>=POCKET_LIMIT)return refusal('Free one pocket to split the stack.');
-          s.count--;a.pockets.push({...s,id:nextId(),count:1});return good('Separated one '+fmt(id)+'.');
-        },ownInstance(s));
-        const other=a.pockets.find(v=>v!==s&&v.definitionId===id&&v.count<STACK_LIMIT&&!state.items[id].durability);
-        if(other) add('stack','Stack '+fmt(id),()=>{
-          const n=Math.min(s.count,STACK_LIMIT-other.count);s.count-=n;other.count+=n;
-          if(!s.count)a.pockets.splice(a.pockets.indexOf(s),1);return good('Stacks combined.');
-        },ownInstance(s));
+        const id = s.definitionId;
+        if ((state.items[id].durability || id === 'swimwear') && s.id !== a.held && !a.swimming)
+          add(
+            'equip',
+            'Equip ' + fmt(id),
+            () => {
+              if (s.durability === 0) return refusal('This tool is broken. Replace it at the market.');
+              a.held = s.id;
+              return good('Equipped ' + fmt(id) + '.');
+            },
+            ownInstance(s),
+          );
+        if (['apple', 'dish', 'crop'].includes(id))
+          add(
+            'eat',
+            'Eat ' + fmt(id),
+            () => {
+              const r = trade(actor, { take: { [id]: 1 } });
+              if (!r.ok) return r;
+              a.energy += id === 'dish' ? 3 : 1;
+              return good('Energy is now ' + a.energy + '.');
+            },
+            { itemId: id },
+          );
+        if (!(a.swimming && s.id === a.held))
+          add(
+            'drop',
+            'Drop ' + fmt(id),
+            () => {
+              const stack = a.pockets.splice(a.pockets.indexOf(s), 1)[0];
+              if (s.id === a.held) a.held = null;
+              state.ground.push({
+                id: 'life:drop-' + ++state.next,
+                x: actor.x,
+                z: actor.z,
+                location: actor.location || 'outdoors',
+                stack,
+              });
+              return good('Dropped ' + fmt(id) + '.');
+            },
+            ownInstance(s),
+          );
+        if (s.count > 1)
+          add(
+            'split',
+            'Split ' + fmt(id) + ' stack',
+            () => {
+              if (a.pockets.length >= POCKET_LIMIT) return refusal('Free one pocket to split the stack.');
+              s.count--;
+              a.pockets.push({ ...s, id: nextId(), count: 1 });
+              return good('Separated one ' + fmt(id) + '.');
+            },
+            ownInstance(s),
+          );
+        const other = a.pockets.find(
+          (v) => v !== s && v.definitionId === id && v.count < STACK_LIMIT && !state.items[id].durability,
+        );
+        if (other)
+          add(
+            'stack',
+            'Stack ' + fmt(id),
+            () => {
+              const n = Math.min(s.count, STACK_LIMIT - other.count);
+              s.count -= n;
+              other.count += n;
+              if (!s.count) a.pockets.splice(a.pockets.indexOf(s), 1);
+              return good('Stacks combined.');
+            },
+            ownInstance(s),
+          );
       }
     }
     for (const t of targets(actor)) {
-      if (targetFilter && t.id!==targetFilter) continue;
-      if (!close(actor,t) && !(t.kind==='stream' && a.swimming && distance(actor,t)<3)) continue;
-      targetId=t.id;
-      if(t.kind==='loose') {
-        const ground=state.ground.find(d=>d.id===t.id);
-        add('pickup','Pick up '+t.name,()=>{
-          const result=receive(a,ground.stack);
-          if(result.ok)state.ground.splice(state.ground.indexOf(ground),1);return result;
+      if (targetFilter && t.id !== targetFilter) continue;
+      if (!close(actor, t) && !(t.kind === 'stream' && a.swimming && distance(actor, t) < 3)) continue;
+      targetId = t.id;
+      if (t.kind === 'loose') {
+        const ground = state.ground.find((d) => d.id === t.id);
+        add('pickup', 'Pick up ' + t.name, () => {
+          const result = receive(a, ground.stack);
+          if (result.ok) {
+            if (!state.pouchOwner && ground.stack.definitionId === 'lost-pouch')
+              state.pouchOwner = actor === world.player ? world.resident.id : world.player.id;
+            state.ground.splice(state.ground.indexOf(ground), 1);
+          }
+          return result;
         });
       } else {
-        economyActions(ctx,actor,t,add);
-        fieldActions(ctx,actor,t,add);
+        economyActions(ctx, actor, t, add);
+        fieldActions(ctx, actor, t, add);
       }
     }
-    for (const other of [world.player,...world.residents]) {
-      if (other===actor || (other.location||'outdoors')!==(actor.location||'outdoors') ||
-          distance(actor,other)>1.65 || !nav.terrainConnected(actor,other)) continue;
-      targetId='life:person-'+other.id;
-      if(!targetFilter || targetFilter===targetId) socialActions(ctx,actor,other,add);
+    for (const other of [world.player, ...world.residents]) {
+      if (
+        other === actor ||
+        (other.location || 'outdoors') !== (actor.location || 'outdoors') ||
+        distance(actor, other) > 1.65 ||
+        !navigation(actor).terrainConnected(actor, other)
+      )
+        continue;
+      targetId = 'life:person-' + other.id;
+      if (!targetFilter || targetFilter === targetId) socialActions(ctx, actor, other, add);
     }
     return out;
   }
-  function request(actor,action) {
-    if(!action?.targetId?.startsWith('life:'))return null;
-    const match=entries(actor,action.targetId).find(({action:offered})=>offered.type===action.type &&
-      ['itemId','instanceId','recipeId'].every(k=>offered[k]===action[k]));
-    return match ? match.run() : refusal('Move closer or check what is available here.');
-  }
-  function step(dt) {
-    if ((world.day || 1)>state.day) {
-      const delta=world.day-state.day;
-      state.day=world.day;
-      if (state.trunk==='tree') state.fruit=3;
-      state.ore=3; state.fish=2;state.creatures=2;state.bugs=2;state.balloon=true;state.pit.fossil=true;
-      for(const [id,n] of Object.entries(state.stockQuota))state.stock[id]=Math.max(n,state.stock[id]||0);
-      if(state.plot.wet){
-        if(state.plot.seed)state.plot.stage=Math.min(2,state.plot.stage+delta);
-        if(state.plot.flowers.includes('rose')&&state.plot.flowers.includes('daisy')&&!state.plot.flowers.includes('hybrid'))
-          state.plot.flowers.push('hybrid');
-        state.plot.wet=false;
-      }
+  function request(actor, action) {
+    if (!action?.targetId?.startsWith('life:')) return null;
+    const match = entries(actor, action.targetId).find(
+      ({ action: offered }) =>
+        offered.type === action.type &&
+        ['itemId', 'instanceId', 'recipeId'].every((k) => offered[k] === action[k]),
+    );
+    if (!match) return refusal('Move closer or check what is available here.');
+    const result = match.run();
+    if (result.ok) {
+      const a = account(actor);
+      if (a.cast && equipped(actor)?.id !== a.cast.toolId) a.cast = null;
+      a.gesture = { type: action.type, until: world.time + 1.1 };
     }
-    advanceField(ctx,dt);
-  }
-  function restore(data) {
-    if (!data || data.version!==1 || !Array.isArray(data.sites) || !Array.isArray(data.ground) ||
-      !data.items || !data.stock || !data.plot || !Array.isArray(data.favours) || !Number.isSafeInteger(data.next))
-      throw new Error('Damaged village activity records');
-    const ids=new Set();
-    function validateStack(s) {
-      if(!s || typeof s.id!=='string' || ids.has(s.id) || !Object.hasOwn(data.items,s.definitionId) ||
-        !Number.isSafeInteger(s.count) || s.count<1 || s.count>STACK_LIMIT ||
-        (data.items[s.definitionId].durability && (s.count!==1 || !Number.isSafeInteger(s.durability) || s.durability<0 ||
-        s.durability>data.items[s.definitionId].durability))) throw new Error('Invalid saved item');
-      ids.add(s.id);
-    }
-    for(const actor of [world.player,...world.residents]) {
-      const a=data.actors?.[actor.id];
-      if(!a || !Number.isSafeInteger(a.balance)||a.balance<0||!Array.isArray(a.pockets)||a.pockets.length>POCKET_LIMIT)
-        throw new Error('Invalid saved pockets');
-      a.pockets.forEach(validateStack);
-      if(a.held && !a.pockets.some(s=>s.id===a.held)) throw new Error('Invalid saved equipment');
-    }
-    data.storage.forEach(validateStack);
-    data.ground.forEach(g=>validateStack(g.stack));
-    Object.assign(state,structuredClone(data));
-  }
-  function roomEntries(actor,targetId){
-    const result=[];
-    const storage=state.chests[targetId] ||= [];
-    storageActions(ctx,actor,storage,(type,label,run,fields={})=>result.push({action:{type,targetId,label,...fields},run}));
     return result;
   }
-  function swimMove(actor,dt,input){
-    const a=account(actor);
-    if(!a?.swimming)return false;
-    actor.moving=false;
-    const len=Math.hypot(input.x,input.z);
-    if(!len || !Number.isFinite(len))return true;
-    const speed=1.8*dt/Math.max(1,len);
-    const x=actor.x+input.x*speed,z=actor.z+input.z*speed;
-    const surface=surfaceAt(world.map,x,z);
-    if(surface.kind==='river'){
-      Object.assign(actor,{x,z,y:surface.height-(a.diving?.8:.5),rotation:Math.atan2(input.x,input.z)*180/Math.PI,moving:true});
+  function step(dt) {
+    if ((world.day || 1) > state.day) {
+      const delta = world.day - state.day;
+      state.day = world.day;
+      if (state.trunk === 'tree') state.fruit = 3;
+      state.ore = 3;
+      state.fish = 2;
+      state.creatures = 2;
+      state.bugs = 2;
+      state.balloon = true;
+      state.pit.fossil = true;
+      for (const [id, n] of Object.entries(state.stockQuota))
+        state.stock[id] = Math.max(n, state.stock[id] || 0);
+      if (state.plot.wet) {
+        if (state.plot.seed) state.plot.stage = Math.min(2, state.plot.stage + delta);
+        if (
+          state.plot.flowers.includes('rose') &&
+          state.plot.flowers.includes('daisy') &&
+          !state.plot.flowers.includes('hybrid')
+        )
+          state.plot.flowers.push('hybrid');
+        state.plot.wet = false;
+      }
+    }
+    advanceField(ctx, dt);
+  }
+  function restore(data) {
+    validateLivingSnapshot(data, world);
+    Object.assign(state, structuredClone(data));
+  }
+  function roomEntries(actor, targetId) {
+    const result = [];
+    const storage = (state.chests[targetId] ||= []);
+    storageActions(ctx, actor, storage, (type, label, run, fields = {}) =>
+      result.push({ action: { type, targetId, label, ...fields }, run }),
+    );
+    return result;
+  }
+  function swimMove(actor, dt, input) {
+    const a = account(actor);
+    if (!a?.swimming) return false;
+    actor.moving = false;
+    const len = Math.hypot(input.x, input.z);
+    if (!len || !Number.isFinite(len)) return true;
+    const speed = (1.8 * dt) / Math.max(1, len);
+    const x = actor.x + input.x * speed,
+      z = actor.z + input.z * speed;
+    const surface = surfaceAt(world.map, x, z);
+    if (surface.kind === 'river') {
+      Object.assign(actor, {
+        x,
+        z,
+        y: surface.height - (a.diving ? 2.35 : 0.5),
+        rotation: (Math.atan2(input.x, input.z) * 180) / Math.PI,
+        moving: true,
+      });
     }
     return true;
   }
-  return {swimMove,storageActions:(actor,id)=>roomEntries(actor,id).map(e=>e.action),
-    storageRequest:(actor,action)=>roomEntries(actor,action.targetId).find(e=>e.action.type===action.type&&e.action.instanceId===action.instanceId)?.run() || refusal('Item unavailable.'),
-    state,account,equipped,trade,wear,targets,addActor,actions:actor=>entries(actor).map(e=>e.action),
-    request,step,snapshot:()=>structuredClone(state),restore};
+  return {
+    obstacles: (location) =>
+      location === 'outdoors'
+        ? state.sites.filter((t) => t.footprint && (t.kind !== 'orchard' || state.trunk !== 'empty'))
+        : [],
+    swimMove,
+    storageActions: (actor, id) => roomEntries(actor, id).map((e) => e.action),
+    storageRequest: (actor, action) =>
+      roomEntries(actor, action.targetId)
+        .find((e) => e.action.type === action.type && e.action.instanceId === action.instanceId)
+        ?.run() || refusal('Item unavailable.'),
+    state,
+    account,
+    equipped,
+    trade,
+    wear,
+    targets,
+    addActor,
+    actions: (actor) => entries(actor).map((e) => e.action),
+    request,
+    step,
+    snapshot: () => structuredClone(state),
+    restore,
+  };
 }
-
