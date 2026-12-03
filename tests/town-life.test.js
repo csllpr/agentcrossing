@@ -350,6 +350,10 @@ test('private cottage storage establishes ownership, preserves exact instances a
   reach(w, other, door);
   perform(w, other, 'enter', door);
   reach(w, other, chest);
+  assert.equal(
+    w.actions(other.id).some((action) => action.targetId === chest),
+    false,
+  );
   assert.equal(w.request(other.id, { type: 'retrieve', targetId: chest, instanceId: item.id }).ok, false);
   const loaded = game(w.map.id, w.snapshot());
   reach(loaded, loaded.player, door);

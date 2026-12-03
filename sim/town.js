@@ -387,7 +387,8 @@ export function createTown(world, project) {
           give('toggle', f.lit ? 'Turn lamp off' : 'Light the lamp');
           break;
         case 'chest':
-          for (const action of world.living.storageActions?.(a, f.id) || []) result.push(action);
+          if (!home(f.house).owner || home(f.house).owner === a.id)
+            result.push(...world.living.storageActions(a, f.id));
           break;
         case 'council':
           if (!p.starter) give('welcome-kit', 'Collect home kit and ferry ticket');
