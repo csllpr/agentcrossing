@@ -2,7 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { open, readFile, rename, rm } from 'node:fs/promises';
 
 export const revisionOf = (text) => createHash('sha256').update(text).digest('hex');
-export const failure = (status, message, diagnostics) => Object.assign(new Error(message), { status, diagnostics });
+export const failure = (status, message, diagnostics) =>
+  Object.assign(new Error(message), { status, diagnostics });
 
 // A null expected revision creates a document exclusively. All readers see
 // either the old complete file or the replacement after its data is flushed.

@@ -37,12 +37,15 @@ async function route() {
     if (link.dataset.mode === mode) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
-  document.title = ({ play: 'Play', backstage: 'Backstage', games: 'Games' }[mode]) + ' · Agent Crossing';
+  document.title = { play: 'Play', backstage: 'Backstage', games: 'Games' }[mode] + ' · Agent Crossing';
   try {
     const query = new URLSearchParams(location.search);
     const slotId = mode === 'play' && query.get('slot');
     const slot = slotId ? await gameRequest('/' + encodeURIComponent(slotId)) : null;
-    const saved = slot ? { project: slot.game.project } : await readSaved();
+    const saved = slot ? { project: slot.game.project } : await readSaved().catch(error => {
+      if (mode !== 'games') throw error;
+      return {project: {maps:[], characters:[]}, templateError: error.message};
+    });
     if (token !== generation) return;
     current = saved;
     const { project, diagnostics } = saved;
@@ -72,11 +75,15 @@ async function route() {
     } else {
       const { mountPlay } = await import('../client/play.js');
       if (token !== generation) return;
-      const map = slot ? project.maps.find(m => m.id === slot.game.template.mapId) : query.has('map')
-        ? project.maps.find((m) => m.id === query.get('map'))
-        : defaultMap(project);
+      const map = slot
+        ? project.maps.find((m) => m.id === slot.game.template.mapId)
+        : query.has('map')
+          ? project.maps.find((m) => m.id === query.get('map'))
+          : defaultMap(project);
       if (!map) throw Error('Unknown saved map.');
-      const session = slot ? restoreWorld(project, slot.game.snapshot) : createWorld(project, map.id, query.get('start'));
+      const session = slot
+        ? restoreWorld(project, slot.game.snapshot)
+        : createWorld(project, map.id, query.get('start'));
       const detach = attachResidents(session, (spawn) =>
         controllerFor(
           query.get('controller') || project.characters.find((c) => c.id === spawn.characterId).controllerId,
@@ -88,19 +95,26 @@ async function route() {
           map: session.map,
           session,
           persistent: Boolean(slot),
-          onSaveQuit: slot && (async () => {
-            await gameRequest('/' + slotId, 'PUT', { revision: slot.revision, snapshot: session.snapshot() });
-            if (generation === token) go('/games');
-          }),
+          onSaveQuit:
+            slot &&
+            (async () => {
+              await gameRequest('/' + slotId, 'PUT', {
+                revision: slot.revision,
+                snapshot: session.snapshot(),
+              });
+              if (generation === token) go('/games');
+            }),
           focusId: query.get('focus'),
           startId: query.get('start'),
-          onStart: slot ? null : (id) => {
-            const next = new URLSearchParams(query);
-            next.set('map', map.id);
-            next.set('start', id);
-            next.delete('focus');
-            go('/play?' + next);
-          },
+          onStart: slot
+            ? null
+            : (id) => {
+                const next = new URLSearchParams(query);
+                next.set('map', map.id);
+                next.set('start', id);
+                next.delete('focus');
+                go('/play?' + next);
+              },
           onBack: () => go('/backstage'),
           onRestart: route,
         });
@@ -120,7 +134,7 @@ async function route() {
     const message = document.createElement('section');
     message.className = 'shell-error';
     const title = document.createElement('h2');
-    title.textContent = 'Unable to open ' + ({ play: 'Play', backstage: 'Backstage', games: 'Games' }[mode]);
+    title.textContent = 'Unable to open ' + { play: 'Play', backstage: 'Backstage', games: 'Games' }[mode];
     const detail = document.createElement('p');
     detail.textContent = error.message;
     const back = document.createElement('a');

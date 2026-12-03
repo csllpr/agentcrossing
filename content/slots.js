@@ -10,8 +10,16 @@ function fileName(id) {
 }
 function summary(game, revision) {
   const { id, template, templateRevision, savedAt, snapshot } = game;
-  return { id, name: template.name, templateId: template.id, templateRevision, savedAt, revision,
-    minutes: snapshot.clock.minutes, day: snapshot.day ?? 1 };
+  return {
+    id,
+    name: template.name,
+    templateId: template.id,
+    templateRevision,
+    savedAt,
+    revision,
+    minutes: snapshot.clock.minutes,
+    day: snapshot.day ?? 1,
+  };
 }
 
 export function slotStore(directory, validateSnapshot) {
@@ -33,17 +41,22 @@ export function slotStore(directory, validateSnapshot) {
   }
   async function list() {
     await mkdir(directory, { recursive: true });
-    const entries = await Promise.all((await readdir(directory)).filter(name =>
-      name.endsWith('.json') && slotId.test(name.slice(0, -5))).map(async name => {
-      const id = name.slice(0, -5);
-      try {
-        const { game, revision } = await load(id);
-        return summary(game, revision);
-      } catch (error) {
-        return { id, error: error.message };
-      }
-    }));
-    return entries.sort((a,b) => (b.savedAt ?? '').localeCompare(a.savedAt ?? '') || a.id.localeCompare(b.id));
+    const entries = await Promise.all(
+      (await readdir(directory))
+        .filter((name) => name.endsWith('.json') && slotId.test(name.slice(0, -5)))
+        .map(async (name) => {
+          const id = name.slice(0, -5);
+          try {
+            const { game, revision } = await load(id);
+            return summary(game, revision);
+          } catch (error) {
+            return { id, error: error.message };
+          }
+        }),
+    );
+    return entries.sort(
+      (a, b) => (b.savedAt ?? '').localeCompare(a.savedAt ?? '') || a.id.localeCompare(b.id),
+    );
   }
   async function create({ template, templateRevision, project, snapshot }) {
     validateSnapshot(project, snapshot, template.mapId);
@@ -58,8 +71,11 @@ export function slotStore(directory, validateSnapshot) {
     let game;
     const next = await replaceDocument(join(directory, fileName(id)), revision, (previous) => {
       game = decode(previous, id);
-      try { validateSnapshot(game.project, snapshot, game.template.mapId); }
-      catch (error) { throw failure(422, error.message); }
+      try {
+        validateSnapshot(game.project, snapshot, game.template.mapId);
+      } catch (error) {
+        throw failure(422, error.message);
+      }
       game.snapshot = snapshot;
       game.savedAt = new Date().toISOString();
       return encode(game);

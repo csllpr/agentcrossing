@@ -1,13 +1,21 @@
 // Projects made before templates existed inherit one arrival per saved map.
 export function worldTemplates(project) {
-  return project.templates ?? [...project.maps]
-    .sort((a, b) => Number(b.id === project.defaultMapId) - Number(a.id === project.defaultMapId))
-    .map((map) => ({
-      id: map.id, name: map.name, mapId: map.id, startId: null,
-      description: map.id === 'alder-bay'
-        ? 'Arrive by the market road. Explore the orchards, river crossings and hilltop neighbourhoods.'
-        : 'Start beside the cottage. The flower garden and orchard are a short walk along the plaza road.',
-    }));
+  return (
+    project.templates ??
+    [...project.maps]
+      .sort((a, b) => Number(b.id === project.defaultMapId) - Number(a.id === project.defaultMapId))
+      .map((map) => ({
+        id: map.id,
+        name: map.name,
+        mapId: map.id,
+        startId: null,
+        preview: map.id === 'alder-bay' || map.id === 'garden-plaza' ? map.id : null,
+        description:
+          map.id === 'alder-bay'
+            ? 'Arrive by the market road. Explore the orchards, river crossings and hilltop neighbourhoods.'
+            : 'Start beside the cottage. The flower garden and orchard are a short walk along the plaza road.',
+      }))
+  );
 }
 
 export function validateTemplates(project, report) {
@@ -21,7 +29,10 @@ export function validateTemplates(project, report) {
     ids.add(t.id);
     const map = project.maps?.find((m) => m?.id === t.mapId);
     if (!map) report(t.id, 'Unknown starting map.');
-    if (t.startId && !map?.testStarts?.some((s) => s.id === t.startId)) report(t.id, 'Unknown arrival point.');
-    if (!t.name?.trim?.() || typeof t.description !== 'string') report(t.id, 'Supply a template name and description.');
+    if (t.preview != null && !['alder-bay','garden-plaza'].includes(t.preview)) report(t.id,'Unknown preview picture.');
+    if (t.startId && !map?.testStarts?.some((s) => s.id === t.startId))
+      report(t.id, 'Unknown arrival point.');
+    if (!t.name?.trim?.() || typeof t.description !== 'string')
+      report(t.id, 'Supply a template name and description.');
   }
 }

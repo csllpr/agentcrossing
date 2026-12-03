@@ -107,19 +107,29 @@ export function validateProject(project) {
       if (assignment) {
         const target = placements.find((p) => p.id === assignment.targetId);
         const fixture = String(assignment.targetId).split(':');
-        const knownSite = fixture[0] === 'life' && Object.hasOwn(lifeStations,fixture[1]) ||
+        const knownSite =
+          (fixture[0] === 'life' && Object.hasOwn(lifeStations, fixture[1])) ||
           (/^town\/(?:council|ferry|bank\/[+-]?1|cliff\/[+-]?1)$/.test(assignment.targetId) &&
             Object.keys(townSites(m)).length > 0);
-        if (!nonEmpty(assignment.type) || (!target && !knownSite) ||
-            (assignment.type === 'water' && target?.assetId !== 'flower-bed' && assignment.targetId !== 'life:patch'))
+        if (
+          !nonEmpty(assignment.type) ||
+          (!target && !knownSite) ||
+          (assignment.type === 'water' &&
+            target?.assetId !== 'flower-bed' &&
+            assignment.targetId !== 'life:patch')
+        )
           report(s.id, 'Invalid activity or target (' + assignment.targetId + ').');
       }
-
     }
   }
   if (project) {
-    validateTemplates(project, report);
-    validateLifeKit({...project, maps: maps.map(m => ({...m, spawns:list(m.spawns).filter(Boolean)})), assets}, report);
+    validateTemplates({...project,maps}, report);
+    const templateArrivals = list(project.templates).filter(t => t?.starterKit !== undefined)
+      .map(t => ({id: t.id, player:{starterKit:t.starterKit}}));
+    validateLifeKit(
+      { ...project, maps: [...maps.map((m) => ({ ...m, placements:list(m.placements).filter(Boolean), spawns: list(m.spawns).filter(Boolean) })), ...templateArrivals], assets },
+      report,
+    );
   }
   return issues;
 }
@@ -130,8 +140,9 @@ export function usages(project, id, mapId) {
   const results = [];
   if (mapId !== undefined) {
     const map = project.maps.find((record) => record.id === mapId);
-    for (const [kind,site] of Object.entries(map?.lifeStations ?? {}))
-      if (site.placementId === id) results.push({kind:'facility',mapId,placementId:id,label:lifeStations[kind]});
+    for (const [kind, site] of Object.entries(map?.lifeStations ?? {}))
+      if (site.placementId === id)
+        results.push({ kind: 'facility', mapId, placementId: id, label: lifeStations[kind] });
     for (const spawn of map?.spawns || []) {
       if ((spawn.assignment?.targetId ?? spawn.targetId) === id)
         results.push({ kind: 'target', mapId, placementId: spawn.id, label: map.name + ' / ' + spawn.id });
@@ -145,14 +156,23 @@ export function usages(project, id, mapId) {
     const add = (kind, p) =>
       results.push({ kind, mapId: m.id, placementId: p.id, label: m.name + ' / ' + p.id });
     for (const [kind, site] of Object.entries(m.lifeStations ?? {})) {
-      if (mapId === undefined && site.placementId && m.placements.find(p => p.id === site.placementId)?.assetId === id)
-        results.push({kind:'facility',mapId:m.id,placementId:site.placementId,label:m.name + ' / ' + lifeStations[kind]});
+      if (
+        mapId === undefined &&
+        site.placementId &&
+        m.placements.find((p) => p.id === site.placementId)?.assetId === id
+      )
+        results.push({
+          kind: 'facility',
+          mapId: m.id,
+          placementId: site.placementId,
+          label: m.name + ' / ' + lifeStations[kind],
+        });
     }
     if (m.player.assetId === id) results.push({ kind: 'player', mapId: m.id, label: m.name + ' / player' });
     for (const p of m.placements) if (p.assetId === id) add('placement', p);
     for (const s of m.spawns) {
       if (s.characterId === id) add('spawn', s);
-      if (s.toolAssetId === id || s.equipment?.some(e => (e.definitionId ?? e) === id)) add('tool',s);
+      if (s.toolAssetId === id || s.equipment?.some((e) => (e.definitionId ?? e) === id)) add('tool', s);
     }
   }
   return results;

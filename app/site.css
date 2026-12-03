@@ -125,20 +125,88 @@ button:disabled {
   }
 }
 
-.game-library {max-width:1080px; margin:auto; padding:clamp(28px,6vw,76px) 28px;}
-.game-library header {display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:20px; margin-bottom:30px}
-.game-library h1,.game-library h2 {font-family:var(--serif);font-weight:400;letter-spacing:-.035em;margin:0}
-.game-library h1 {font-size:clamp(32px,4.5vw,58px)}
-.game-library h2 {font-size:clamp(25px,3vw,37px)}
-.game-library nav {display:flex;gap:6px; flex-wrap:wrap}
-.game-library button,.field-guide button {border:1px solid #bac6b6;border-radius:20px;padding:8px 16px;background:#fffdf5;color:#294537;font-weight:650}
-.game-library button[aria-pressed=true] {background:#dce6d7}
-.game-library button:disabled {opacity:.5}
-.game-library .primary {color:#fffbee;background:#305646;border-color:#305646}
-.template-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:22px}
-.template-card,.slot-card {border:1px solid #cbd1bf; border-radius:18px;background:#fffdf5; overflow:hidden}
-.slot-card,.template-card>div {padding:22px 24px}
-.template-card img {display:block;width:100%;aspect-ratio:1.9;object-fit:cover}
-.template-card small {font-weight:650;color:#556f58}
-.template-card p,.slot-card p {line-height:1.5;color:#526259}
-.game-library .game-message {color:#853c29}
+.game-library {
+  max-width: 1080px;
+  margin: auto;
+  padding: clamp(28px, 6vw, 76px) 28px;
+}
+.game-library header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 20px;
+  margin-bottom: 30px;
+}
+.game-library h1,
+.game-library h2 {
+  font-family: var(--serif);
+  font-weight: 400;
+  letter-spacing: -0.035em;
+  margin: 0;
+}
+.game-library h1 {
+  font-size: clamp(32px, 4.5vw, 58px);
+}
+.game-library h2 {
+  font-size: clamp(25px, 3vw, 37px);
+}
+.game-library nav {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.game-library button,
+.field-guide button {
+  border: 1px solid #bac6b6;
+  border-radius: 20px;
+  padding: 8px 16px;
+  background: #fffdf5;
+  color: #294537;
+  font-weight: 650;
+}
+.game-library button[aria-pressed='true'] {
+  background: #dce6d7;
+}
+.game-library button:disabled {
+  opacity: 0.5;
+}
+.game-library .primary {
+  color: #fffbee;
+  background: #305646;
+  border-color: #305646;
+}
+.template-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr));
+  gap: 22px;
+}
+.template-card,
+.slot-card {
+  border: 1px solid #cbd1bf;
+  border-radius: 18px;
+  background: #fffdf5;
+  overflow: hidden;
+}
+.slot-card,
+.template-card > div {
+  padding: 22px 24px;
+}
+.template-card img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1.9;
+  object-fit: cover;
+}
+.template-card small {
+  font-weight: 650;
+  color: #556f58;
+}
+.template-card p,
+.slot-card p {
+  line-height: 1.5;
+  color: #526259;
+}
+.game-library .game-message {
+  color: #853c29;
+}

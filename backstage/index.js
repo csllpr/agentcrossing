@@ -12,7 +12,12 @@ const featuresOf = (map) =>
   Array.isArray(map?.terrain?.features) ? map.terrain.features.filter((f) => f?.id) : [];
 const startsOf = (map) => (Array.isArray(map?.testStarts) ? map.testStarts : []);
 const defaultSelection = (map) => startsOf(map)[0]?.id || (map?.terrain ? OCEAN : objectsOf(map)[0]?.id);
-const modes = { maps: ['map', 'Maps'], characters: ['people', 'Characters'], assets: ['box', 'Assets'], kits: ['can', 'Game kits'] };
+const modes = {
+  maps: ['map', 'Maps'],
+  characters: ['people', 'Characters'],
+  assets: ['box', 'Assets'],
+  kits: ['can', 'Game kits'],
+};
 const defaultCamera = () => ({
   cx: 0,
   cz: 0,
@@ -527,14 +532,40 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
         '>Starts wet</label>';
     const targetId = p.assignment?.targetId ?? p.targetId ?? '';
     const related = p.characterId
-      ? section('Character', ref('character', p.characterId, c?.name || p.characterId, 'cat', p.characterId)) +
-        section('Activity target', (targetId ? ref('select',targetId,label(find(map().placements,targetId) || {}) || targetId,'flower',targetId) : '') +
-          '<label class="bs-field"><span>Assigned action</span><input data-spawn="type" value="' +
-          esc(p.assignment?.type ?? (targetId ? 'water' : '')) + '"></label><label class="bs-field"><span>Target ID</span><input data-spawn="target" value="' +
-          esc(targetId) + '"></label>') +
-        section('Equipment', (p.toolAssetId ? ref('asset',p.toolAssetId,asset(p.toolAssetId)?.name || p.toolAssetId,'can') : '') +
-          '<label class="bs-field"><span>Item IDs, separated by commas</span><input data-spawn="equipment" value="' +
-          esc((p.equipment ?? (p.toolAssetId ? [p.toolAssetId] : [])).map(e=>typeof e==='string'?e:e.definitionId).join(', ')) + '"></label>')
+      ? section(
+          'Character',
+          ref('character', p.characterId, c?.name || p.characterId, 'cat', p.characterId),
+        ) +
+        section(
+          'Activity target',
+          (targetId
+            ? ref(
+                'select',
+                targetId,
+                label(find(map().placements, targetId) || {}) || targetId,
+                'flower',
+                targetId,
+              )
+            : '') +
+            '<label class="bs-field"><span>Assigned action</span><input data-spawn="type" value="' +
+            esc(p.assignment?.type ?? (targetId ? 'water' : '')) +
+            '"></label><label class="bs-field"><span>Target ID</span><input data-spawn="target" value="' +
+            esc(targetId) +
+            '"></label>',
+        ) +
+        section(
+          'Equipment',
+          (p.toolAssetId
+            ? ref('asset', p.toolAssetId, asset(p.toolAssetId)?.name || p.toolAssetId, 'can')
+            : '') +
+            '<label class="bs-field"><span>Item IDs, separated by commas</span><input data-spawn="equipment" value="' +
+            esc(
+              (p.equipment ?? (p.toolAssetId ? [p.toolAssetId] : []))
+                .map((e) => (typeof e === 'string' ? e : e.definitionId))
+                .join(', '),
+            ) +
+            '"></label>',
+        )
       : section('Asset', ref('asset', p.assetId, a?.name || p.assetId, glyph(p.assetId), p.assetId));
     return (
       '<aside class="bs-inspector"><p class="bs-kicker">Inspector</p>' +
@@ -544,8 +575,14 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
       '</span>' +
       section('Transform', props) +
       related +
-      (p.assetId === 'flower-bed' ? section('Water flowers', '<p>Equip a watering can and stand beside dry soil. The can tips and releases droplets until the soil darkens.</p>' +
-        ref('asset','watering-can','Watering can','can') + ref('asset','flower-bed','Dry and watered bed','flower')) : '') +
+      (p.assetId === 'flower-bed'
+        ? section(
+            'Water flowers',
+            '<p>Equip a watering can and stand beside dry soil. The can tips and releases droplets until the soil darkens.</p>' +
+              ref('asset', 'watering-can', 'Watering can', 'can') +
+              ref('asset', 'flower-bed', 'Dry and watered bed', 'flower'),
+          )
+        : '') +
       (p.assetId === 'flower-bed' ? section('Tended by', recordUsage(p.id, s.mapId)) : '') +
       '<div class="bs-inspector-actions">' +
       button('focus', 'View in Play', 'play') +
@@ -706,7 +743,9 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
           ? charContent(c)
           : s.tab === 'assets' && a
             ? assetContent(a)
-            : s.tab === 'kits' ? gameKits(s.draft, m) : '<p class="bs-muted">Record unavailable.</p>') +
+            : s.tab === 'kits'
+              ? gameKits(s.draft, m)
+              : '<p class="bs-muted">Record unavailable.</p>') +
       '</div>' +
       (modal
         ? '<div class="bs-shade"><section class="bs-dialog" role="dialog" aria-modal="true" aria-label="Launch saved map"><span class="bs-kicker">Unsaved changes</span><h2>Play the saved map?</h2><p>Play opens the saved version of ' +
@@ -800,11 +839,16 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
         try {
           const value = JSON.parse(area.value);
           const copy = clone(s.draft);
-          applyKit(copy, find(copy.maps,m.id), id, value);
+          applyKit(copy, find(copy.maps, m.id), id, value);
           const errors = validateProject(copy);
-          if (errors.length) throw Error(errors.map(e => e.owner + ' · ' + e.message).join(' / '));
-          edit(() => { s.draft = copy; });
-        } catch (err) { area.setCustomValidity(err.message); area.reportValidity(); }
+          if (errors.length) throw Error(errors.map((e) => e.owner + ' · ' + e.message).join(' / '));
+          edit(() => {
+            s.draft = copy;
+          });
+        } catch (err) {
+          area.setCustomValidity(err.message);
+          area.reportValidity();
+        }
         return;
       }
       case 'tab':
@@ -1013,19 +1057,31 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
       const spawn = selected();
       edit(() => {
         if (t.dataset.spawn === 'equipment') {
-          spawn.equipment = t.value.split(',').map(s=>s.trim()).filter(Boolean);
+          spawn.equipment = t.value
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean);
           delete spawn.toolAssetId;
         } else {
           const type = root.querySelector('[data-spawn="type"]').value.trim();
           const targetId = root.querySelector('[data-spawn="target"]').value.trim();
-          spawn.assignment = type ? {type,targetId} : null;
+          spawn.assignment = type ? { type, targetId } : null;
           delete spawn.targetId;
         }
       });
       return;
     }
-    if (t.matches('[data-kit]')) { t.setCustomValidity(''); return; }
-    if (t.matches('[data-kit-map]')) { if (s.mapId !== t.value) { s.mapId=t.value; render(); } return; }
+    if (t.matches('[data-kit]')) {
+      t.setCustomValidity('');
+      return;
+    }
+    if (t.matches('[data-kit-map]')) {
+      if (s.mapId !== t.value) {
+        s.mapId = t.value;
+        render();
+      }
+      return;
+    }
     if (t.dataset.site && t.dataset.coordinate) {
       if (e.type !== 'change' || !Number.isFinite(t.valueAsNumber)) return;
       edit(() => {
