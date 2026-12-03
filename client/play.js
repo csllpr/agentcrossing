@@ -1,10 +1,13 @@
 import * as T from 'three';
 import { createModel, animateActor } from './models.js';
-import { landscape, lighting, rendererFor } from './environment.js';
+import { islandSky, landscape, lighting, rendererFor } from './environment.js';
 import { disposeTree } from './geometry.js';
 import { residentView } from './resident-view.js';
 import { mountTownMap } from './town-map.js';
 import { townHorizon } from './town-horizon.js';
+import { mountSettings, readSettings } from './settings.js';
+import { createFirstPerson } from './first-person.js';
+import { createPlayAudio } from './audio.js';
 import { surfaceAt } from '../content/terrain.js';
 
 const stylesheet = document.createElement('link');
@@ -44,6 +47,9 @@ export async function mountPlay(
   root,
   { project, map, session: world, focusId, startId, onRestart, onStart },
 ) {
+  let preferences = readSettings();
+  let townMap, settingsMenu;
+  const modalOpen = () => Boolean(townMap?.dialog.open || settingsMenu?.dialog.open);
   const asset = (id) => project.assets.find((a) => a.id === id);
   // Share geometry for repeated buildings and trees within this scene. Each
   // animated model and each bed keeps its own joints and wetness display.
@@ -63,12 +69,17 @@ export async function mountPlay(
     Promise.all(world.placements.map(placementModel)),
   ]);
   const scene = new T.Scene(),
-    camera = new T.OrthographicCamera(-10, 10, 6, -6, 0.1, 180);
+    townCamera = new T.OrthographicCamera(-10, 10, 6, -6, 0.1, 180);
   const renderer = rendererFor(root);
   const canvas = renderer.domElement;
+  const firstPerson = createFirstPerson(canvas, world, () => modalOpen() || document.hidden);
+  const audio = createPlayAudio(preferences.volume);
+  let camera = townCamera;
   canvas.tabIndex = 0;
   canvas.setAttribute('aria-label', 'Playable ' + map.name);
   const updateLandscape = landscape(scene, map, project.assets);
+  const townSky = scene.background;
+  let panoramicSky;
   const surface = (p) => surfaceAt(map, p.x, p.z);
   const sunLight = lighting(scene);
   scene.add(sunLight.target);
@@ -90,8 +101,11 @@ export async function mountPlay(
     world.placements.find((p) => p.id === focusId) ||
     map.terrain?.features.find((f) => f.id === focusId) ||
     world.residents.find((r) => r.id === focusId);
-  const horizon =
-    largeMap && map.terrain ? townHorizon(scene, fixed, [player, ...residents.map((v) => v.model)]) : null;
+  const horizon = townHorizon(scene, fixed, [player, ...residents.map((v) => v.model)], map);
+  const forward = new T.Vector3(0, 0, -1);
+  // Backstage can ask to inspect a placement on the other side of town.
+  // Show that framing first, then resume the preferred lens on movement.
+  let focusOverview = Boolean(focus && preferences.view === 'first-person');
   const centralStart = !startId || startId === map.testStarts?.[0]?.id;
   const initialX = world.player.x,
     initialZ = world.player.z;
@@ -108,16 +122,20 @@ export async function mountPlay(
     desired = target.clone(),
     offset = map.terrain ? new T.Vector3(0, 8.6, 18.7) : new T.Vector3(0, 12.7, 21.6);
   const aim = () => {
+    const atEyeLevel = camera === firstPerson.camera;
+    const centre = atEyeLevel ? world.player : target;
     if (largeMap) {
-      // Keep the shadow map at gameplay resolution as the player crosses acres.
-      sunLight.target.position.set(Math.round(target.x), 0, Math.round(target.z));
+      sunLight.target.position.set(Math.round(centre.x), 0, Math.round(centre.z));
       sunLight.position.copy(sunLight.target.position).add(sunOffset);
     }
-    horizon?.update(target.z, world.player.z);
-    camera.position.copy(target).add(offset);
-    camera.lookAt(target);
+    if (atEyeLevel) firstPerson.update();
+    else {
+      camera.position.copy(target).add(offset);
+      camera.lookAt(target);
+    }
+    camera.getWorldDirection(forward);
+    horizon.update(centre, world.player, preferences.curve, atEyeLevel);
   };
-  aim();
   let width, height;
   function resize() {
     const rect = root.getBoundingClientRect();
@@ -126,11 +144,12 @@ export async function mountPlay(
     renderer.setSize(width, height, false);
     const aspect = width / height;
     const span = map.terrain ? Math.max(12.45, 21.9 / aspect) : Math.max(8.9, 16 / aspect);
-    camera.left = (-span * aspect) / 2;
-    camera.right = -camera.left;
-    camera.top = span / 2;
-    camera.bottom = -span / 2;
-    camera.updateProjectionMatrix();
+    townCamera.left = (-span * aspect) / 2;
+    townCamera.right = -townCamera.left;
+    townCamera.top = span / 2;
+    townCamera.bottom = -span / 2;
+    townCamera.updateProjectionMatrix();
+    firstPerson.resize(aspect);
   }
   const observer = new ResizeObserver(resize);
   observer.observe(root);
@@ -155,16 +174,64 @@ export async function mountPlay(
   const keys = new Set(),
     events = new AbortController();
   const listen = (obj, type, fn) => obj.addEventListener(type, fn, { signal: events.signal });
-  const townMap =
+  function clearInput() {
+    keys.clear();
+    firstPerson.cancelDrag();
+  }
+  const help = q('.world-help');
+  const townHelp = help.innerHTML;
+  function applyPreferences(next) {
+    if (next.view !== preferences.view) focusOverview = false;
+    const atEyeLevel = next.view === 'first-person' && !focusOverview;
+    preferences = next;
+    player.visible = !atEyeLevel;
+    firstPerson.setActive(atEyeLevel);
+    camera = atEyeLevel ? firstPerson.camera : townCamera;
+    if (atEyeLevel && map.terrain) panoramicSky ??= islandSky(true);
+    scene.background = atEyeLevel && panoramicSky ? panoramicSky : townSky;
+    if (renderer.getPixelRatio() !== next.renderScale) renderer.setPixelRatio(next.renderScale);
+    renderer.shadowMap.enabled = next.shadows;
+    sunLight.castShadow = next.shadows;
+    audio.setVolume(next.volume);
+    ui.classList.toggle('at-eye-level', atEyeLevel);
+    const helpMarkup = atEyeLevel
+      ? '<span><kbd>W A S D</kbd> Move</span><span><kbd>Drag / arrows</kbd> Look</span><span><kbd>E</kbd> Talk</span>'
+      : focusOverview
+        ? '<span><kbd>W A S D</kbd> Return to first person</span>'
+        : townHelp;
+    if (help.innerHTML !== helpMarkup) help.innerHTML = helpMarkup;
+    aim();
+  }
+  function leaveFocusOverview() {
+    if (focusOverview) {
+      focusOverview = false;
+      applyPreferences(preferences);
+    }
+  }
+  townMap =
     largeMap || map.testStarts?.length
-      ? mountTownMap(root, ui, project, map, world, onStart, () => keys.clear())
+      ? mountTownMap(root, ui, project, map, world, onStart, clearInput)
       : null;
+  settingsMenu = mountSettings(root, ui, preferences, {
+    onChange: applyPreferences,
+    onOpen: () => {
+      clearInput();
+      leaveFocusOverview();
+    },
+    onTestSound: () => audio.preview(),
+  });
+  applyPreferences(preferences);
+  listen(root, 'pointerdown', (e) => {
+    if (e.isTrusted) audio.unlock();
+  });
   const speak = () => {
     if (world.conversationResident) world.dismiss();
     else world.talk();
   };
   listen(window, 'keydown', (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.isTrusted) audio.unlock();
+    if (settingsMenu.dialog.open) return;
     if (townMap?.dialog.open) {
       if (!e.repeat && e.code === 'KeyM') townMap.dialog.close();
       return;
@@ -178,6 +245,7 @@ export async function mountPlay(
       ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'].includes(e.code)
     ) {
       e.preventDefault();
+      leaveFocusOverview();
       keys.add(e.code);
       return;
     }
@@ -190,11 +258,15 @@ export async function mountPlay(
       e.preventDefault();
       onRestart();
     }
-    if (e.code === 'Escape' && world.conversationResident) world.dismiss();
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      if (world.conversationResident) world.dismiss();
+      else settingsMenu.show();
+    }
   });
   listen(window, 'keyup', (e) => keys.delete(e.code));
-  listen(window, 'blur', () => keys.clear());
-  listen(document, 'visibilitychange', () => keys.clear());
+  listen(window, 'blur', clearInput);
+  listen(document, 'visibilitychange', clearInput);
   listen(q('.restart'), 'click', onRestart);
   listen(q('.trace'), 'click', () => {
     panel.hidden = !panel.hidden;
@@ -208,7 +280,7 @@ export async function mountPlay(
   const ray = new T.Raycaster();
   listen(canvas, 'click', (e) => {
     canvas.focus({ preventScroll: true });
-    if (!world.canTalk()) return;
+    if (firstPerson.consumeDragClick() || !world.canTalk()) return;
     const rect = canvas.getBoundingClientRect();
     ray.setFromCamera(
       {
@@ -233,6 +305,16 @@ export async function mountPlay(
     mapId: map.id,
     startId: startId || null,
     time: world.time,
+    settings: { ...preferences },
+    camera: {
+      type: camera.type,
+      x: camera.position.x,
+      y: camera.position.y,
+      z: camera.position.z,
+      forward: forward.toArray(),
+      playerVisible: player.visible,
+    },
+    shadows: renderer.shadowMap.enabled && sunLight.castShadow,
     mode: world.resident?.mode,
     residents: residents.map((v) => ({ id: v.state.id, mode: v.state.mode, ...pos(v.state) })),
     wet: !!bed?.wet,
@@ -265,23 +347,29 @@ export async function mountPlay(
       intervals.push(elapsed * 1000);
       if (intervals.length > 3600) intervals.shift();
     }
-    input.x =
-      Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft'));
-    input.z =
-      Number(keys.has('KeyS') || keys.has('ArrowDown')) - Number(keys.has('KeyW') || keys.has('ArrowUp'));
-    const dt = townMap?.dialog.open ? 0 : Math.min(elapsed, 0.1);
+    const dt = modalOpen() || document.hidden ? 0 : Math.min(elapsed, 0.1);
+    if (camera === firstPerson.camera) firstPerson.input(keys, dt, input);
+    else {
+      input.x =
+        Number(keys.has('KeyD') || keys.has('ArrowRight')) -
+        Number(keys.has('KeyA') || keys.has('ArrowLeft'));
+      input.z =
+        Number(keys.has('KeyS') || keys.has('ArrowDown')) - Number(keys.has('KeyW') || keys.has('ArrowUp'));
+    }
     remainder += dt;
     while (remainder >= 1 / 60) {
       world.step(1 / 60, input);
       remainder -= 1 / 60;
     }
+    audio.update(world, dt);
     const standing = surface(world.player);
     orient(player, world.player, standing.height);
     updateLandscape?.(world.time);
     if (map.terrain) {
       if (world.player.moving) inspectingFeature = false;
-      const name = inspectingFeature ? focus.name : areaNames.get(standing.featureId) || 'Island grassland';
-      const elevation = inspectingFeature ? startTarget.y - aimHeight : standing.height;
+      const showFocus = inspectingFeature && camera === townCamera;
+      const name = showFocus ? focus.name : areaNames.get(standing.featureId) || 'Island grassland';
+      const elevation = showFocus ? startTarget.y - aimHeight : standing.height;
       const label = name + ' · ' + elevation.toFixed(1) + ' m';
       if (locationLabel.textContent !== label) locationLabel.textContent = label;
     }
@@ -348,7 +436,10 @@ export async function mountPlay(
     target.lerp(desired, 1 - Math.exp(-dt * 3.8));
     aim();
     camera.updateMatrixWorld();
-    if (!bubble.hidden && candidate) {
+    const prompt =
+      candidate && camera === firstPerson.camera ? ' Talk to ' + speaker.character.name : ' Talk';
+    if (bubble.lastChild.textContent !== prompt) bubble.lastChild.textContent = prompt;
+    if (!bubble.hidden && candidate && camera === townCamera) {
       tagPos.set(candidate.x, candidate.y + 2.26, candidate.z).project(camera);
       bubble.style.left = (tagPos.x * 0.5 + 0.5) * width + 'px';
       bubble.style.top = (-tagPos.y * 0.5 + 0.5) * height + 'px';
@@ -381,7 +472,11 @@ export async function mountPlay(
     cancelAnimationFrame(raf);
     events.abort();
     observer.disconnect();
-    if (scene.background?.isTexture) scene.background.dispose();
+    firstPerson.dispose();
+    audio.dispose();
+    settingsMenu.dispose();
+    if (townSky?.isTexture) townSky.dispose();
+    panoramicSky?.dispose();
     horizon?.dispose();
     disposeTree(scene);
     renderer.dispose();

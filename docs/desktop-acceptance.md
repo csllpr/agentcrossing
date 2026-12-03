@@ -26,3 +26,6 @@ Before island terrain, a separate 1280 × 800 gameplay capture sampled the south
 The town pass opens the default Alder Bay client and pauses with **M**. It restarts at a named district, places and undoes a bench at Foundry Field, saves the placement and a new start name, reloads Backstage and launches from the saved coordinates.
 
 The driver checked that the shipped project was byte-identical after the run and removed its temporary copy.
+
+
+The Play Settings check compares live WebGL frames while the simulation is paused. It also verifies the drawing buffer at 50% scale, first-person eye height, movement relative to look direction, an inspection launched from Backstage, preference persistence after reload and restoration of town controls. A separate browser analyser check measures the master output at full, quarter and zero volume. [Settings panel](evidence/play-settings.png) · [Conversation with Ellis at eye level](evidence/first-person-dialogue.jpg)

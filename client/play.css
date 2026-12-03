@@ -418,3 +418,15 @@
   border: 1px solid #fff5da;
   border-radius: 50%;
 }
+
+/* A nearby speaker can be just outside the perspective lens. Keep the
+   proximity action reachable while the player turns to face them. */
+.play-hud.at-eye-level .speak-prompt {
+  top: auto !important;
+  left: 50% !important;
+  bottom: 13%;
+  transform: translateX(-50%);
+}
+.play-hud.at-eye-level .speak-prompt::after {
+  display: none;
+}

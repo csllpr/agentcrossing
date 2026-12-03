@@ -73,3 +73,12 @@ Each authored spawn creates a runtime resident and one controller. A resident ha
 Each record in `map.testStarts` has a stable ID, display name, X/Z and heading. `/play?map=<mapId>&start=<startId>` constructs a fresh saved world and sets the runtime player pose. Restart preserves that URL. Save validation checks bounds, local ID uniqueness, dry land or deck clearance and obstruction by rotated props. The navigation system checks clearance again at launch. The authored default player pose stays on disk.
 
 `client/town-map.js` builds the pauseable atlas from the saved placements, terrain, current resident poses and start points. Play and Backstage use `client/overhead-models.js` for the same overhead symbols. Repeated static scene props share geometry within a Play instance. Models with mutable wetness or actor joints get separate instances.
+
+
+## Local Play preferences
+
+`client/settings.js` validates and persists the five player preferences under `agent-crossing.play-settings.v1` in browser local storage. Play applies them to the running scene and pauses simulation steps while its settings dialog is open. Render scale changes the WebGL drawing buffer relative to CSS size. The HUD stays at native size.
+
+`client/first-person.js` supplies a perspective camera at the avatar’s eye height and maps movement through the current look heading. Both cameras feed the same player commands, collision rules, proximity checks and dialogue. The town lens uses a north-facing bend in `client/town-horizon.js`. First person uses a radial bend outside a 12 m flat area, making the landscape stable while looking around. Colour, normals, shadow depth and culling share the live curvature parameters.
+
+`client/audio.js` synthesizes short footfalls, water droplets and a test chime. A master gain controls every voice. Each Play scene creates its audio context after a user gesture and closes it on teardown. Run `node tests/desktop-audio.js` against the local host to measure the output with Chrome’s Web Audio analyser.

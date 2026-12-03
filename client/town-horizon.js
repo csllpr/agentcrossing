@@ -1,21 +1,29 @@
 import * as T from 'three';
 import { surface } from './geometry.js';
 
-// The walkable neighbourhood stays flat. Farther north the displayed surface
-// rolls away, bringing the skyline behind the local streets into view.
-const curvature = 0.024;
-const flatDepth = 5.2;
-const drop = (depth) => curvature * Math.max(0, depth) ** 2;
-
-function bendMaterial(material, northEdge) {
+// Both passes use the same deformation. A round flat area around the
+// first-person player keeps distant buildings stationary when looking around.
+const curveShader = `
+  uniform bool radialCurve;
+  uniform vec2 curveOrigin;
+  uniform float curveEdge;
+  uniform float curveStrength;
+  vec3 curveAt(vec2 xz) {
+    vec2 delta = xz - curveOrigin;
+    float distanceAlong = radialCurve ? length(delta) : -delta.y;
+    vec2 direction = radialCurve ? delta / max(distanceAlong, 0.0001) : vec2(0.0, -1.0);
+    return vec3(direction, max(0.0, distanceAlong - curveEdge));
+  }
+`;
+function bendMaterial(material, uniforms) {
   const originalCompile = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
-  material.customProgramCacheKey = () => key + '/north-horizon';
+  material.customProgramCacheKey = () => key + '/world-curve';
   material.onBeforeCompile = function (shader, renderer) {
     originalCompile.call(this, shader, renderer);
-    shader.uniforms.townNorthEdge = northEdge;
+    Object.assign(shader.uniforms, uniforms);
     shader.vertexShader =
-      'uniform float townNorthEdge;\n' +
+      curveShader +
       shader.vertexShader
         .replace(
           '#include <project_vertex>',
@@ -25,8 +33,8 @@ function bendMaterial(material, northEdge) {
           townWorld = instanceMatrix * townWorld;
         #endif
         townWorld = modelMatrix * townWorld;
-        float townDepth = max(0.0, townNorthEdge - townWorld.z);
-        townWorld.y -= ${curvature} * townDepth * townDepth;
+        float townDepth = curveAt(townWorld.xz).z;
+        townWorld.y -= curveStrength * townDepth * townDepth;
         vec4 mvPosition = viewMatrix * townWorld;
         gl_Position = projectionMatrix * mvPosition;
       `,
@@ -40,8 +48,8 @@ function bendMaterial(material, northEdge) {
         #ifdef USE_INSTANCING
           townLocal = instanceMatrix * townLocal;
         #endif
-        float normalDepth = max(0.0, townNorthEdge - (modelMatrix * townLocal).z);
-        townNormal.z -= ${2 * curvature} * normalDepth * townNormal.y;
+        vec3 bend = curveAt((modelMatrix * townLocal).xz);
+        townNormal.xz += 2.0 * curveStrength * bend.z * townNormal.y * bend.xy;
         transformedNormal = mat3(viewMatrix) * townNormal;
       `,
         );
@@ -50,17 +58,23 @@ function bendMaterial(material, northEdge) {
 
 // Scene-owned materials include water and foam with their own shader hooks.
 // Only the shared Clay material needs a private copy for the town view.
-export function townHorizon(scene, placements, actors) {
-  const edge = { value: 0 },
-    clay = surface.clone();
+export function townHorizon(scene, placements, actors, map) {
+  const uniforms = {
+    curveEdge: { value: 0 },
+    curveStrength: { value: 0 },
+    curveOrigin: { value: new T.Vector2() },
+    radialCurve: { value: false },
+  };
+  const large = Math.max(map.width, map.depth) > 40;
+  const clay = surface.clone();
   const depth = new T.MeshDepthMaterial();
-  bendMaterial(depth, edge);
+  bendMaterial(depth, uniforms);
   const visited = new Set();
   scene.traverse((mesh) => {
     if (!mesh.isMesh) return;
     if (mesh.material === surface) mesh.material = clay;
     if (!visited.has(mesh.material)) {
-      bendMaterial(mesh.material, edge);
+      bendMaterial(mesh.material, uniforms);
       visited.add(mesh.material);
     }
     if (mesh.castShadow) mesh.customDepthMaterial = depth;
@@ -91,15 +105,28 @@ export function townHorizon(scene, placements, actors) {
   }
   for (const root of placements.values()) track(root, false);
   for (const root of actors) track(root, true);
-  function update(targetZ, playerZ) {
-    // A remotely focused placement may be far from the player. Keep every
-    // nearby conversation candidate on the flat section for ray picking.
-    edge.value = Math.min(targetZ - flatDepth, playerZ - 3);
+  function update(target, player, scale, firstPerson) {
+    uniforms.radialCurve.value = firstPerson;
+    uniforms.curveOrigin.value.set(firstPerson ? player.x : 0, firstPerson ? player.z : 0);
+    // Town view keeps the existing skyline; eye level uses a longer, gentler
+    // horizon so the next bridge or row of houses stays visible down a street.
+    let edge = large ? Math.max(-target.z + 5.2, -player.z + 3) : map.depth / 2 + 2;
+    let strength = scale * (large ? 0.024 : 0.028);
+    if (firstPerson) {
+      edge = 12;
+      strength = scale * 0.006;
+    }
+    uniforms.curveEdge.value = edge;
+    uniforms.curveStrength.value = strength;
+    const drop = (depth) => strength * Math.max(0, depth) ** 2;
     for (const actor of actors) actor.updateWorldMatrix(true, true);
     for (const entry of bounds) {
       if (entry.moving) refresh(entry);
       const { mesh, local, world, up, scale } = entry;
-      const d = edge.value - world.center.z;
+      const distance = firstPerson
+        ? Math.hypot(world.center.x - player.x, world.center.z - player.z)
+        : -world.center.z;
+      const d = distance - edge;
       const offset = drop(d);
       mesh.boundingSphere.center.copy(local.center).addScaledVector(up, -offset);
       mesh.boundingSphere.radius = local.radius + (drop(d + world.radius) - offset) * scale;

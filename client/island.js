@@ -239,14 +239,6 @@ function sea(scene, map, waterTime) {
   const extent = Math.max(120, map.width * 3, map.depth * 3);
   const water = new T.PlaneGeometry(extent, extent, 96, 96);
   water.rotateX(-Math.PI / 2);
-  // Roll only the distant ocean below the horizon. The island, river and
-  // first metres of coastal water retain their authored elevations.
-  const vertices = water.attributes.position;
-  for (let i = 0; i < vertices.count; i++) {
-    const offshore = Math.max(0, -vertices.getZ(i) - map.depth / 2 - 2);
-    vertices.setY(i, -0.028 * offshore * offshore);
-  }
-  water.computeVertexNormals();
   const colors = [];
   const shallow = new T.Color('#a1e2cf'),
     river = new T.Color('#55afaf'),

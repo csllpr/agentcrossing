@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { checkPlaySettings } from './play-settings-check.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const shipped = join(root, 'content/data/project.json');
@@ -408,6 +409,7 @@ try {
   await editPlaza();
   await restartAndPlay();
   await checkTown();
+  await checkPlaySettings(page);
   assert.equal(await readFile(shipped, 'utf8'), original);
 } finally {
   await closeApplication();

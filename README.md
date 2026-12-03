@@ -23,6 +23,17 @@ Press **M** or choose **Town map** to pause and orient yourself. The atlas shows
 
 [Play Alder Bay](http://127.0.0.1:4173/play?map=alder-bay) · [Open the town in Backstage](http://127.0.0.1:4173/backstage?map=alder-bay) · [Town atlas and test routes](docs/alder-bay.md) · [Walk the town circuit at 4× speed](docs/evidence/alder-bay-circuit.mp4)
 
+## Play settings
+
+Open **Settings** in the Play toolbar or press **Esc** while walking. The menu pauses the world and previews changes immediately. **Done** or **Esc** returns to the same run. Preferences are saved in this browser for all maps.
+
+- **Camera.** Town view uses map-aligned movement. In **First person**, use **WASD** to walk and strafe, drag the scene or press the **arrow keys** to look, and press **E** to speak or continue. The eye follows slopes and bridge decks. A Backstage placement inspection opens on its target first. Movement returns to first person.
+- **Graphics.** Set render scale to 50%, 75%, 100% or 150%, and turn shadows on or off. **World curve** ranges from 0% (flat) to 200%. At eye level the curve begins farther away, so nearby streets stay readable while you turn.
+- **Sound.** Master volume controls footsteps, nearby watering and **Test sound**. At 0% all three are muted. Sound starts after a keyboard or pointer gesture.
+- **Restore defaults** selects town view, 100% render scale, shadows on, 100% curve and 50% volume.
+
+[Settings panel](docs/evidence/play-settings.png) · [First-person conversation](docs/evidence/first-person-dialogue.jpg)
+
 ## Add content to the playground
 
 In **Backstage → Maps**, select **Foundry Field** under **Test starts** and use **Place object here** to zoom to the site and open the catalog. Place an object, drag it or edit its coordinates, then save. Select Foundry Field again and choose **Play from here**. **Find on map** searches names and stable IDs. To set up a new repeatable location, use **Add** under **Test starts**, give it a name and place its marker on clear ground.

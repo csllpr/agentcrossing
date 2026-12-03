@@ -138,24 +138,26 @@ function meadowTexture(map, size, paths, assets) {
 }
 // A painted daylight backdrop for the fixed north-facing lens. Thin cloud
 // banks sit low in the view. There is no sky simulation or weather clock.
-function islandSky() {
+export function islandSky(panorama = false) {
   const canvas = document.createElement('canvas');
-  canvas.width = 1280;
-  canvas.height = 640;
+  canvas.width = panorama ? 2048 : 1280;
+  canvas.height = canvas.width / 2;
   const ctx = canvas.getContext('2d');
-  const gradient = ctx.createLinearGradient(0, 0, 0, 255);
+  const gradient = ctx.createLinearGradient(0, 0, 0, panorama ? canvas.height * 0.53 : 255);
   gradient.addColorStop(0, '#8fcfe9');
   gradient.addColorStop(0.56, '#c0e7ed');
-  gradient.addColorStop(1, '#ecf2db');
+  gradient.addColorStop(1, panorama ? '#d2e8df' : '#ecf2db');
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   const rng = random(912);
-  for (const [cx, cy, width] of [
+  for (const [x, y, width] of [
     [120, 83, 185],
     [522, 49, 116],
     [982, 94, 245],
     [1270, 50, 110],
   ]) {
+    const cx = panorama ? x * 1.6 : x;
+    const cy = panorama ? canvas.height * 0.34 + y : y;
     const bank = new Path2D();
     const lobes = 10;
     for (let i = 0; i < lobes; i++) {
@@ -172,6 +174,7 @@ function islandSky() {
     ctx.fill(bank);
   }
   const texture = new T.CanvasTexture(canvas);
+  if (panorama) texture.mapping = T.EquirectangularReflectionMapping;
   texture.colorSpace = T.SRGBColorSpace;
   return texture;
 }
@@ -183,7 +186,10 @@ export function landscape(scene, map, assets) {
   const paths = plazaPaths(map, assets, size);
   const texture = meadowTexture(map, size, paths, assets);
   if (map.terrain) return buildIsland(scene, map, paths, texture, size);
-  const ground = new T.Mesh(new T.PlaneGeometry(size, size), new T.MeshLambertMaterial({ map: texture }));
+  const ground = new T.Mesh(
+    new T.PlaneGeometry(size, size, 48, 48),
+    new T.MeshLambertMaterial({ map: texture }),
+  );
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
