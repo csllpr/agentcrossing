@@ -1,3 +1,4 @@
+import { visualTour } from './visual-tour.js';
 // Use game controls in a foreground Chrome window on disposable slots.
 import assert from 'node:assert/strict';
 import { playCivic } from './civic-playthrough.js';
@@ -66,6 +67,10 @@ try {
   await page.goto(url);
   for (const [id,name] of [['garden-plaza','Garden Plaza'],['alder-bay','Alder Bay']]) {
     mapId=id;
+    if (process.env.VISUAL_TOUR === '1') {
+      await visualTour({id,name,page,button,go,act,camera,capture});
+      continue;
+    }
     if (process.env.ONLY_CIVIC === '1') {
       await playCivic({id,name,page,button,notebook,guide,go,act,save,stats,capture,url});
       continue;
