@@ -21,7 +21,7 @@ function bearing(from, to) {
   ];
   return Math.round(Math.hypot(dx, dz)) + ' m ' + direction;
 }
-export function mountFieldGuide(root, ui, world, project, clearInput, saveQuit) {
+export function mountFieldGuide(root, ui, world, project, clearInput, saveQuit, arrived) {
   const dialog = el('dialog', undefined, 'field-guide');
   dialog.setAttribute('aria-label', 'Town notebook');
   const head = el('header');
@@ -52,7 +52,9 @@ export function mountFieldGuide(root, ui, world, project, clearInput, saveQuit) 
     timer,
     busy = false;
   const displayName = (a) =>
-    a === world.player ? 'You' : project.characters.find((c) => c.id === a.characterId)?.name || a.id;
+    a === world.player
+      ? 'You'
+      : a.name || project.characters.find((c) => c.id === a.characterId)?.name || a.id;
   function notify(text) {
     clearTimeout(timer);
     toast.textContent = text;
@@ -110,7 +112,7 @@ export function mountFieldGuide(root, ui, world, project, clearInput, saveQuit) 
             note.textContent = result.reason;
             return;
           }
-          tracking = target;
+          tracking = { target, traveller: actor };
           dialog.close();
           update();
         });
@@ -263,13 +265,19 @@ export function mountFieldGuide(root, ui, world, project, clearInput, saveQuit) 
           ' is asking for an apple. Open the notebook to answer.',
       );
     }
-    pin.hidden = !tracking;
-    if (world.player.mode !== 'walking' && tracking) {
+    if (tracking && tracking.traveller.mode !== 'walking') {
+      const { traveller, target } = tracking;
+      const outcome = traveller.lastOutcome;
+      if (traveller === world.player && outcome?.action === 'walk' && outcome.status === 'completed')
+        arrived?.(target);
       tracking = null;
-      pin.hidden = true;
     }
-    if (tracking)
-      pin.textContent = (tracking.name || words(tracking.id)) + ' · ' + bearing(world.player, tracking);
+    pin.hidden = !tracking;
+    if (tracking) {
+      const { target, traveller } = tracking;
+      const who = traveller === world.player ? '' : displayName(traveller) + ' · ';
+      pin.textContent = who + (target.name || words(target.id)) + ' · ' + bearing(traveller, target);
+    }
   }
   function show() {
     if (dialog.open || busy) return;
