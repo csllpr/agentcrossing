@@ -26,6 +26,29 @@ try {
   await page.goto(url + '/backstage?map=garden-plaza');
   await page.locator('[data-action=select][data-id=bed-01]').click();
   await page.getByRole('heading', { name: 'Water flowers', exact: true }).waitFor();
+  const choose = (key, value) => page.locator('[data-appearance="' + key + '"]').selectOption(value);
+  const pick = (action, id) => page.locator('[data-action="' + action + '"][data-id="' + id + '"]').click();
+  await pick('select', 'house-01');
+  const orbit = page.locator('.bs-preview canvas');
+  const cottage = await orbit.screenshot();
+  await choose('style', 'timber');
+  await choose('roofColor', 'plum');
+  assert.ok(!(await orbit.screenshot()).equals(cottage), 'House edits should change the live model preview');
+  await button('Undo').click();
+  assert.equal(await page.getByLabel('Roof color', { exact: true }).inputValue(), '');
+  await button('Redo').click();
+  await pick('select', '@player');
+  await choose('headwear', 'beanie');
+  await pick('tab', 'characters');
+  await pick('character', 'robin');
+  await choose('topStyle', 'cardigan');
+  await pick('tab', 'maps');
+  await pick('select', 'robin-spawn');
+  assert.match(await page.locator('[data-appearance=topStyle] option:checked').textContent(), /Character default · Cardigan/);
+  await choose('topColor', 'indigo');
+  await pick('tab', 'assets');
+  await pick('asset', 'watering-can');
+  await choose('dyeColor', 'rose');
   await button('Game kits').click();
   const template = page.locator('[data-record=template]');
   await template.getByLabel('Town name').fill('Orchard school');
@@ -56,9 +79,14 @@ try {
   assert.deepEqual(game.snapshot.living.recipes.dish.inputs, { apple: 2 });
   assert.equal(game.snapshot.living.items.apple.price, 7);
   assert.equal(game.snapshot.living.stock.apple, 9);
+  const plaza = game.project.maps.find((map) => map.id === 'garden-plaza');
+  assert.equal(plaza.player.appearance.headwear, 'beanie');
+  assert.equal(plaza.placements.find((p) => p.id === 'house-01').appearance.roofColor, 'plum');
+  assert.equal(plaza.spawns.find((p) => p.id === 'robin-spawn').appearance.topColor, 'indigo');
+  assert.equal(game.project.assets.find((a) => a.id === 'watering-can').appearance.dyeColor, 'rose');
   assert.deepEqual(errors, []);
   console.log(
-    'Backstage bed inspection, new template, item and stock editing, rejected ingredients and authored recipe passed through New Game.',
+    'Appearance previews, asset dye, wardrobe inheritance, template and service edits passed through New Game.',
   );
 } finally {
   await browser?.close();

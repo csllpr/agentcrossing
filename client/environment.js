@@ -2,6 +2,9 @@ import * as T from 'three';
 import { plazaPaths, onPlazaPath } from '../content/plaza-paths.js';
 import { Clay, group, random } from './geometry.js';
 import { buildIsland, paintBanks } from './island.js';
+import { groundMaterial } from './ground-material.js';
+import { addMeadowClutter } from './meadow-clutter.js';
+import { buildTerrainContours } from './terrain-contours.js';
 
 export function lighting(scene) {
   scene.add(new T.HemisphereLight(0xe3f2ff, 0xd2c4ab, 1.74));
@@ -29,7 +32,7 @@ export function rendererFor(container) {
   container.prepend(renderer.domElement);
   return renderer;
 }
-function meadowTexture(map, size, paths, assets) {
+function meadowMaterial(map, size, paths, assets, contours) {
   const rng = random(15),
     can = document.createElement('canvas');
   const density = Math.min(4, Math.max(1, (size * size) / (52 * 52)));
@@ -66,22 +69,47 @@ function meadowTexture(map, size, paths, assets) {
       ctx.fill();
     }
   }
-  if (map.terrain) paintBanks(ctx, map);
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  for (const [bias, color] of [
-    [0.17, '#a7bd79'],
-    [0.09, '#c5bf89'],
-    [0, '#e5cb99'],
+  // A low-frequency mask selects the repeating surface finish. Both canvases
+  // use the exact same path geometry, including rounded cottage approaches.
+  const maskCanvas = document.createElement('canvas');
+  maskCanvas.width = maskCanvas.height = Math.min(1536, can.width);
+  const mask = maskCanvas.getContext('2d');
+  mask.scale(maskCanvas.width / size, maskCanvas.height / size);
+  mask.translate(size / 2, size / 2);
+  mask.fillStyle = '#000';
+  mask.fillRect(-size / 2, -size / 2, size, size);
+  if (contours) paintBanks(ctx, map, contours.edges, mask);
+  for (const [brush, bias, color] of [
+    [ctx, 0.17, '#a7bd79'],
+    [ctx, 0.09, '#c5bf89'],
+    [ctx, 0, '#e5cb99'],
+    [mask, 0, '#f00'],
   ]) {
-    ctx.strokeStyle = color;
-    for (const { points, width, cap: pathCap } of paths) {
-      ctx.lineCap = pathCap || 'round';
-      ctx.beginPath();
-      ctx.moveTo(...points[0]);
-      for (const point of points.slice(1)) ctx.lineTo(...point);
-      ctx.lineWidth = width + bias;
-      ctx.stroke();
+    brush.lineJoin = 'round';
+    brush.strokeStyle = color;
+    for (const { points, width, cap } of paths) {
+      brush.lineCap = cap || 'round';
+      brush.beginPath();
+      brush.moveTo(...points[0]);
+      for (const point of points.slice(1)) brush.lineTo(...point);
+      brush.lineWidth = width + bias;
+      brush.stroke();
+    }
+  }
+  // Foot traffic packs a lighter strip along the centre of the dirt. A soft
+  // crossfall leaves a slightly darker shoulder along each straight run.
+  for (const { points, width } of paths) {
+    for (let i = 1; i < points.length; i++) {
+      const [x, z] = points[i - 1], [ex, ez] = points[i];
+      const eastWest = z === ez;
+      const dx = eastWest ? 0 : width / 2, dz = eastWest ? width / 2 : 0;
+      const wear = ctx.createLinearGradient(x - dx, z - dz, x + dx, z + dz);
+      wear.addColorStop(0, 'rgba(163,128,87,0.16)');
+      wear.addColorStop(0.32, 'rgba(246,221,176,0.20)');
+      wear.addColorStop(0.65, 'rgba(246,221,176,0.20)');
+      wear.addColorStop(1, 'rgba(163,128,87,0.16)');
+      ctx.fillStyle = wear;
+      ctx.fillRect(Math.min(x, ex) - dx, Math.min(z, ez) - dz, Math.abs(x - ex) + dx * 2, Math.abs(z - ez) + dz * 2);
     }
   }
   for (let i = 0; i < 12000 * density; i++) {
@@ -94,25 +122,10 @@ function meadowTexture(map, size, paths, assets) {
     ctx.fill();
   }
   const paved = map.terrain?.features.filter((f) => f.kind === 'road' && f.surface === 'stone') || [];
-  if (paved.length) {
-    // A repeating world-space paving bond stays aligned at adjoining streets.
-    const tile = document.createElement('canvas');
-    tile.width = tile.height = 96;
-    const stone = tile.getContext('2d');
-    stone.fillStyle = '#b7aa8f';
-    stone.fillRect(0, 0, 96, 96);
-    for (let row = 0; row < 4; row++) {
-      for (let col = -1; col < 3; col++) {
-        stone.fillStyle = ['#d4c8ac', '#d9ccb3', '#d6cbb4', '#d0c5ad'][(row + col + 4) % 4];
-        stone.beginPath();
-        stone.roundRect(col * 48 + (row % 2) * 24 + 1, row * 24 + 1, 47, 23, 3);
-        stone.fill();
-      }
-    }
-    const pattern = ctx.createPattern(tile, 'repeat');
-    pattern.setTransform(new DOMMatrix().scale(1.6 / 96));
-    ctx.fillStyle = pattern;
-    for (const f of paved) ctx.fillRect(f.x - f.width / 2, f.z - f.depth / 2, f.width, f.depth);
+  ctx.fillStyle = '#d3c6ac';
+  mask.fillStyle = '#0f0';
+  for (const f of paved) {
+    for (const brush of [ctx, mask]) brush.fillRect(f.x - f.width / 2, f.z - f.depth / 2, f.width, f.depth);
   }
   // Static contact shading follows each occupied footprint, including edited
   // placements. It is baked once into the ground texture in world coordinates.
@@ -134,18 +147,20 @@ function meadowTexture(map, size, paths, assets) {
   const tex = new T.CanvasTexture(can);
   tex.colorSpace = T.SRGBColorSpace;
   tex.anisotropy = 4;
-  return tex;
+  return groundMaterial(tex, new T.CanvasTexture(maskCanvas), size);
 }
 export function landscape(scene, map, assets) {
   scene.background = new T.Color('#bfdfda');
   scene.fog = map.terrain ? new T.Fog('#c6e6e4', 24, 65) : new T.Fog('#cfe3da', 34, 67);
   const size = Math.max(map.width, map.depth) + 24;
   const paths = plazaPaths(map, assets, size);
-  const texture = meadowTexture(map, size, paths, assets);
-  if (map.terrain) return buildIsland(scene, map, paths, texture, size);
+  const contours = map.terrain && buildTerrainContours(map);
+  const material = meadowMaterial(map, size, paths, assets, contours);
+  const clearMeadow = addMeadowClutter(scene, map, assets, paths, contours?.edges);
+  if (contours) return { clearMeadow, updateWater: buildIsland(scene, map, paths, material, size, contours) };
   const ground = new T.Mesh(
     new T.PlaneGeometry(size, size, 48, 48),
-    new T.MeshLambertMaterial({ map: texture }),
+    material,
   );
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
@@ -204,24 +219,6 @@ export function landscape(scene, map, assets) {
   }
   fence(-w - 0.5, -d + 0.06, 6);
   fence(w - 5.0, -d + 0.12, 6);
-  function clump(x, z, s) {
-    for (let j = 0; j < 4; j++) {
-      const a = j * 1.66;
-      b.ball(
-        [x + 0.09 * Math.sin(a) * s, 0.096 * s, z + 0.08 * Math.cos(a) * s],
-        [0.042 * s, 0.137 * s, 0.047 * s],
-        j % 2 ? '#85a669' : '#96b675',
-        [0.45 * Math.cos(a), 0, -0.6 * Math.sin(a)],
-        8,
-      );
-    }
-  }
-  for (let i = 0; i < 150; i++) {
-    const x = (rng() - 0.5) * (map.width + 9),
-      z = (rng() - 0.5) * (map.depth + 9);
-    if (onPlazaPath(paths, x, z, 0.25)) continue;
-    clump(x, z, 0.56 + rng() * 0.55);
-  }
   for (const side of [-1, 1]) {
     for (let i = 0; i < 12; i++) {
       const x = side * (w + 1 + rng() * 2),
@@ -232,4 +229,5 @@ export function landscape(scene, map, assets) {
   }
   const surround = group(scene);
   b.finish(surround);
+  return { clearMeadow };
 }

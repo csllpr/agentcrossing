@@ -1,12 +1,12 @@
 import { validateTownSnapshot, validateTownOccupancy } from './town-snapshot.js';
 import { COTTAGE_STEP } from '../content/plaza-paths.js';
+import { appearanceModel } from '../content/appearance.js';
 import { containsFeature, surfaceAt } from '../content/terrain.js';
 import { crossingDeck, furniture, overlap, siteNames, townSites } from '../content/town-kit.js';
 import { createNavigation, distance, edgeDistance } from './spatial.js';
 
 const OUT = 'outdoors';
 const CAY = 'shell-cay';
-const COTTAGES = ['house', 'sage-cottage', 'blue-cottage'];
 const ok = (reason) => ({ ok: true, reason });
 const no = (reason) => ({ ok: false, reason });
 const locationOf = (actor) => actor.location || OUT;
@@ -53,9 +53,10 @@ export function createTown(world, project) {
   const { map } = world;
   const sites = townSites(map);
   const enabled = Boolean(sites.council);
-  const cottages = map.placements.filter((p) => COTTAGES.includes(p.assetId));
-  if (map.id === 'garden-plaza' && cottages.length < 2) {
-    // The small template has one authored cottage and a spare guest plot.
+  const modelByAsset = new Map(project.assets.map((a) => [a.id, appearanceModel(a)]));
+  const cottages = map.placements.filter((p) => modelByAsset.get(p.assetId) === 'cottage');
+  if (map.id === 'garden-plaza' && cottages.length < 2 && !map.placements.some((p) => p.id === 'guest-lodge')) {
+    // Older plaza templates have one authored cottage and a built-in spare plot.
     cottages.push({
       id: 'guest-lodge',
       name: 'Guest lodge',
@@ -117,7 +118,7 @@ export function createTown(world, project) {
         .filter((h) => h.lodge)
         .map((h) => site('lodge', 'lodge', 'Guest lodge', h.x, h.z, 4.8, 3.8, OUT, { rotation: h.rotation })),
       ...map.placements
-        .filter((p) => p.assetId === 'park-bench')
+        .filter((p) => modelByAsset.get(p.assetId) === 'parkBench')
         .map((p) =>
           site('bench/' + p.id, 'chair', p.name || 'Park bench', p.x, p.z, 1.8, 0.8, OUT, {
             rotation: p.rotation,

@@ -1,5 +1,6 @@
 import { stamp } from './overhead-models.js';
 import { plazaPaths } from '../content/plaza-paths.js';
+import { oceanFill, overheadShore } from './overhead-shore.js';
 
 const ACRE = 16;
 function svgNode(tag, attrs, parent, text) {
@@ -28,18 +29,19 @@ function drawAtlas(svg, map, assets) {
       { x: p.x - p.width / 2, y: p.z - p.depth / 2, width: p.width, height: p.depth, fill, ...attrs },
       svg,
     );
-  rect({ x: 0, z: 0, width: map.width, depth: map.depth }, '#c7dab1', {
-    stroke: '#ead5aa',
-    'stroke-width': 1.8,
-  });
+  if (map.terrain) rect({ x: 0, z: 0, width: map.width + 10, depth: map.depth + 10 }, oceanFill);
+  rect({ x: 0, z: 0, width: map.width, depth: map.depth }, '#c7dab1',
+    map.terrain ? {} : { stroke: '#ead5aa', 'stroke-width': 1.8 });
+  const shore = overheadShore(map);
   const colors = {
     height: '#92af81',
     slope: '#aac399',
     road: '#e7d5ad',
-    river: '#85bbb9',
+    river: oceanFill,
     bridge: '#b78b61',
   };
   for (const kind of ['height', 'slope', 'road', 'river', 'bridge']) {
+    if (kind === 'road') svg.insertAdjacentHTML('beforeend', shore.sand);
     for (const f of map.terrain?.features || []) {
       if (f.kind !== kind) continue;
       rect(
@@ -80,14 +82,16 @@ function drawAtlas(svg, map, assets) {
       svg,
     );
   }
-  for (const p of map.placements) {
+  svg.insertAdjacentHTML('beforeend', shore.water);
+  const marks = map.placements.map((p) => {
+    const asset = assets.find((a) => a.id === p.assetId);
     const mark = svgNode(
       'g',
       { transform: 'translate(' + p.x + ' ' + p.z + ') rotate(' + -p.rotation + ')' },
       svg,
     );
-    mark.innerHTML = stamp(p.assetId);
-  }
+    return { mark, asset, p };
+  });
   const grid = {
     stroke: '#587c6d',
     'stroke-opacity': 0.28,
@@ -105,26 +109,32 @@ function drawAtlas(svg, map, assets) {
     svgNode('text', { ...font, x: -w - 2.5, y: Math.min(d - 1, z + ACRE / 2) + 0.6 }, svg, letter(n));
     if (n) svgNode('line', { ...grid, y1: z, y2: z, x1: -w, x2: w }, svg);
   }
+  return () => {
+    for (const { mark, asset, p } of marks) mark.innerHTML = stamp(asset ?? p.assetId, p.appearance);
+  };
 }
 
 export function mountTownMap(root, ui, project, map, world, onStart, onOpen) {
   const starts = map.testStarts || [];
   const openButton = document.createElement('button');
   openButton.className = 'town-map-button';
+  openButton.setAttribute('aria-label', 'Town map');
+  openButton.setAttribute('aria-haspopup', 'dialog');
+  openButton.title = 'Town map (M)';
   openButton.innerHTML =
-    '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m3 5 6-2 6 2 6-2v15l-6 3-6-3-6 2zm6-2v15m6-13v16"/></svg>Town map';
+    '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m3 5 6-2 6 2 6-2v15l-6 3-6-3-6 2zm6-2v15m6-13v16"/></svg><span>Town map</span>';
   ui.querySelector('.hud-actions').prepend(openButton);
   const dialog = document.createElement('dialog');
   dialog.className = 'town-atlas';
   dialog.setAttribute('aria-labelledby', 'town-atlas-title');
   dialog.innerHTML =
-    '<header><div><small>Town map</small><h2 id="town-atlas-title"></h2></div><button class="atlas-close" aria-label="Close map">×</button></header><div class="atlas-body"><div class="atlas-plot"><svg aria-label="Overhead town map"></svg><div class="atlas-legend"><span><b></b>You</span><span><i></i>Test start</span><span><em></em>Resident</span></div></div><section><h3>Test starts</h3><div class="atlas-stops"></div><button class="atlas-launch">Restart here</button></section></div><footer></footer>';
+    '<header><div><small>Town map</small><h2 id="town-atlas-title"></h2></div><button class="atlas-close" aria-label="Close map">×</button></header><div class="atlas-body"><div class="atlas-plot"><svg aria-label="Overhead town map"></svg><div class="atlas-legend"><span><b></b>You</span><span><i></i>District</span><span><em></em>Resident</span></div></div><section><h3>Test starts</h3><div class="atlas-stops"></div><button class="atlas-launch">Restart here</button></section></div><footer></footer>';
   root.append(dialog);
   dialog.querySelector('h2').textContent = map.name;
   const plot = dialog.querySelector('.atlas-plot svg'),
     list = dialog.querySelector('.atlas-stops'),
     launch = dialog.querySelector('.atlas-launch');
-  drawAtlas(plot, map, project.assets);
+  const updatePlacements = drawAtlas(plot, map, project.assets);
   const pins = [],
     buttons = [];
   let selected;
@@ -191,7 +201,9 @@ export function mountTownMap(root, ui, project, map, world, onStart, onOpen) {
     plot,
   );
   if (!starts.length) {
-    list.textContent = 'Add a test start in Backstage to launch from a district.';
+    list.textContent = onStart
+      ? 'Add a test start in Backstage to launch from a district.'
+      : 'No named districts.';
     launch.disabled = true;
   }
   if (!onStart) {
@@ -205,6 +217,7 @@ export function mountTownMap(root, ui, project, map, world, onStart, onOpen) {
   dialog.querySelector('.atlas-close').onclick = () => dialog.close();
   function show() {
     onOpen();
+    updatePlacements();
     const p = world.player;
     for (const { resident, marker } of locals)
       marker.setAttribute('transform', 'translate(' + resident.x + ' ' + resident.z + ')');

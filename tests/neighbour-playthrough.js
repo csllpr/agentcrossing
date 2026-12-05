@@ -1,14 +1,12 @@
 import assert from 'node:assert/strict';
 
-// Walk to the working planter through the notebook and invite its gardener.
+// Walk to the working planter and exercise the Debug actor controls for its gardener.
 // The slot API only reads evidence.
 export async function playNeighbours({
   id,
   name,
   page,
   button,
-  notebook,
-  guide,
   go,
   act,
   save,
@@ -23,6 +21,11 @@ export async function playNeighbours({
   const saved = async () => (await (await fetch(url + '/api/slots/' + slotId)).json()).game.snapshot;
   const robin = 'robin-spawn',
     counter = 'life:shop';
+  const guide = page.getByRole('dialog', { name: 'Debug menu', exact: true });
+  async function openDebug() {
+    await page.keyboard.press('Backquote');
+    await guide.waitFor();
+  }
   const selector = guide.getByLabel('Choose who acts');
   async function nearResident() {
     const view = await stats();
@@ -50,7 +53,7 @@ export async function playNeighbours({
   // Reapproach the occupied destination to take a free speaking position.
   await go(planter);
   await nearResident();
-  await page.waitForFunction(() => !!document.querySelector('.notebook-button').dataset.favour);
+  await page.locator('[data-favour]').waitFor();
   await act('answer', 'Accept apple errand');
   await save();
   const pending = await saved();
@@ -62,10 +65,10 @@ export async function playNeighbours({
       .reduce((n, p) => n + p.count, 0);
   await resume();
   await act('deliver', 'Deliver the requested apple');
-  await notebook();
+  await openDebug();
   assert.equal(await guide.locator('[data-verb="deliver"]').count(), 0);
   await selector.selectOption(robin);
-  await button('Places').click();
+  await guide.getByRole('button', { name: 'Places', exact: true }).click();
   await guide.locator('[data-destination="' + counter + '"]').click();
   await closed();
   await page.waitForFunction(() =>
@@ -80,10 +83,14 @@ export async function playNeighbours({
     { timeout: 60000 },
   );
   await nearResident();
-  await notebook();
-  await selector.selectOption(robin);
-  await guide.locator('[data-verb="buy"]').filter({ hasText: 'Buy Gold turnip' }).click();
-  await closed();
+  await button('Interact').click();
+  const interact = page.getByRole('dialog', { name: 'Interact', exact: true });
+  await interact.getByText('Invite Robin to an activity', { exact: true }).click();
+  const picker = interact.getByRole('combobox', { name: 'Activity for Robin' });
+  const turnip = picker.locator('option').filter({ hasText: 'Buy Gold turnip' });
+  await picker.selectOption(await turnip.getAttribute('value'));
+  await interact.getByRole('button', { name: 'Invite Robin', exact: true }).click();
+  await interact.waitFor({ state: 'hidden' });
   await page.locator('.activity-value').filter({ hasText: 'Bought Gold turnip' }).waitFor();
   await capture('resident-shopping');
   await save();
@@ -105,10 +112,10 @@ export async function playNeighbours({
   assert.equal(completed.living.stock.crop, pending.living.stock.crop - 1);
   assert.equal(completed.living.actors.player.balance, pending.living.actors.player.balance);
   await resume();
-  await notebook();
+  await openDebug();
   assert.equal(await guide.locator('[data-verb="deliver"]').count(), 0);
   await selector.selectOption(robin);
-  await button('Journal').click();
+  await guide.getByRole('button', { name: 'Journal', exact: true }).click();
   await guide.getByRole('heading', { name: 'Recent receipts' }).waitFor();
   assert.match(await guide.textContent(), /buy · Gold turnip/);
   await button('Close').click();

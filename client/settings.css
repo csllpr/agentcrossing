@@ -231,13 +231,17 @@
 .settings-scale span:last-child {
   text-align: right;
 }
-.settings-test {
+.settings-test,
+.settings-debug {
   margin-top: 5px;
   padding: 5px 10px;
   font-size: 12px;
   border: 1px solid #ccd6bd;
   border-radius: 8px;
   background: #f3f3e8;
+}
+.settings-debug {
+  margin: 0 0 14px;
 }
 .settings-storage {
   margin: 0 0 12px;
@@ -266,12 +270,6 @@
   .play-settings {
     inset: 0;
     margin: auto;
-  }
-  .play-hud:has(.settings-button) .hud-actions {
-    top: 84px;
-    right: 10px;
-    flex-wrap: wrap;
-    justify-content: flex-end;
   }
 }
 .play-settings legend + * {

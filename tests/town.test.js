@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { validateProject } from '../content/index.js';
-import { surfaceAt } from '../content/terrain.js';
+import { MAX_WADING_DEPTH, surfaceAt } from '../content/terrain.js';
 import { plazaPaths } from '../content/plaza-paths.js';
 import { createNavigation } from '../sim/spatial.js';
-import { createWorld } from '../sim/world.js';
+import { createWorld, restoreWorld } from '../sim/world.js';
 import { attachResidents, controllerFor, gardeningDecision } from '../residents/index.js';
 
 function pair({ sharedBed = false } = {}) {
@@ -101,6 +101,51 @@ function alderBay() {
   return { project, map };
 }
 
+test('Cockle Beach lets the player wade, resume in the shallows and walk back to dry sand', () => {
+  const { project, map } = alderBay();
+  let world = createWorld(project, map.id, 'cockle-beach');
+  const sea = map.terrain.seaLevel;
+  assert.ok(world.player.y > sea);
+  world.step(4, { x: -1, z: 0 });
+  const { x, y, z } = world.player;
+  assert.equal(surfaceAt(map, x, z).kind, 'shallows');
+  assert.ok(sea - y > 0.39 && sea - y <= MAX_WADING_DEPTH);
+  assert.equal(surfaceAt(map, x - 0.5, z).kind, 'deep-water');
+  assert.equal(world.living.account(world.player).swimming, false);
+  world = restoreWorld(project, world.snapshot());
+  assert.deepEqual([world.player.x, world.player.y, world.player.z], [x, y, z]);
+  world.step(1, { x: -1, z: 0 });
+  assert.equal(world.player.x, x);
+  world.step(3, { x: 1, z: 0 });
+  assert.ok(world.player.y > sea);
+  assert.equal(surfaceAt(map, world.player.x, world.player.z).kind, 'slope');
+});
+
+test('the Cockle foreshore grades continuously from the meadow and both headlands into the harbour', () => {
+  const { map } = alderBay();
+  const sections = [
+    ...[36, 39, 42].map((z) => [[47, z], [16.25, z]]),
+    ...[19, 27].flatMap((x) => [[[x, 31], [x, 39]], [[x, 47], [x, 39]]]),
+  ];
+  for (const [[x, z], [endX, endZ]] of sections) {
+    let last = surfaceAt(map, x, z);
+    assert.equal(last.height, map.terrain.baseHeight);
+    const length = Math.hypot(endX - x, endZ - z);
+    const steps = Math.ceil(length / 0.25);
+    const kinds = new Set();
+    for (let i = 1; i <= steps; i++) {
+      const next = surfaceAt(map, x + (endX - x) * i / steps, z + (endZ - z) * i / steps);
+      const drop = last.height - next.height;
+      assert.ok(drop >= -1e-8 && drop <= 0.5 * length / steps, `Unexpected grade from (${x}, ${z}) to (${endX}, ${endZ})`);
+      kinds.add(next.kind);
+      last = next;
+    }
+    assert.ok(kinds.has('shallows'));
+    assert.equal(last.kind, 'deep-water');
+  }
+  assert.equal(surfaceAt(map, 15.75, 39).kind, 'river');
+});
+
 // Sample on whole-metre grid intersections. Every accepted edge is an actual
 // player-sized segment checked against the simulation's elevation and obstacles.
 function reachableGround(nav, start) {
@@ -160,7 +205,11 @@ test('Alder Bay test starts, bridges and inclines connect to the arrival on foot
       const p = { x: f.x, z: f.z };
       p[axis] += side * (half + 0.4);
       const beyond = surfaceAt(map, p.x, p.z).kind;
-      if (f.kind === 'bridge' && (beyond === 'ocean' || beyond === 'river')) {
+      if (f.kind === 'slope' && beyond === 'deep-water') {
+        // A foreshore continues offshore past the walking limit. Its dry
+        // approach must still reach the middle of the ramp.
+        p[axis] = f[axis];
+      } else if (f.kind === 'bridge' && (beyond === 'ocean' || beyond === 'river')) {
         // A harbour pier can end over open water. Reach its outer planks
         // while leaving the walking body's normal clearance at the tip.
         p[axis] = f[axis] + side * (half - 0.4);

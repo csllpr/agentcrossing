@@ -1,0 +1,214 @@
+.pb-pockets,
+.pb-journal {
+  display: grid;
+  gap: 16px;
+  color: #2f473a;
+}
+.pb-balance {
+  display: flex;
+  margin: 0;
+  padding: 13px 0;
+  background: #efefdf;
+  border-radius: 12px;
+}
+.pb-balance > div {
+  flex: 1;
+  padding: 0 clamp(8px, 2.5vw, 21px);
+}
+.pb-balance > div + div {
+  border-left: 1px solid #ccd3bb;
+}
+.pb-balance dt,
+.pb-section-heading small {
+  color: #586852;
+  font: 600 12px/1.4 var(--sans);
+}
+.pb-balance dd {
+  margin: 1px 0 0;
+  font: 650 21px/1.15 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+.pb-detail {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px 14px;
+  align-items: center;
+  padding: 13px;
+  border-radius: 15px;
+  background: #e4ecd8;
+}
+.pb-illustration {
+  display: grid;
+  place-items: center;
+  width: 57px;
+  height: 57px;
+  border-radius: 50%;
+  background: #fffbea;
+}
+.pb-illustration .item-icon,
+.pb-slot .item-icon,
+.pb-specimen .item-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  font-size: 32px;
+  line-height: 1;
+}
+.pb-description h3,
+.pb-section-heading h3 {
+  margin: 0;
+  color: #304b3c;
+  font: 400 23px/1.2 var(--serif);
+}
+.pb-description p,
+.pb-entry p,
+.pb-empty {
+  margin: 3px 0 0;
+  color: #586454;
+  font: 500 13px/1.5 var(--sans);
+}
+.pb-description,
+.pb-slot-name,
+.pb-entry,
+.pb-specimen {
+  overflow-wrap: anywhere;
+}
+.pb-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  grid-column: 1 / -1;
+}
+.pb-choices button {
+  min-height: 34px;
+  padding: 6px 14px;
+  border: 1px solid #b6c4a8;
+  border-radius: 20px;
+  color: #34513e;
+  background: #f9fbf1;
+  font: 680 13px/1.3 var(--sans);
+}
+.pb-choices button:first-child:not([data-verb='drop']) {
+  color: #fffef2;
+  border-color: #365b43;
+  background: #365b43;
+}
+.pb-choices button:not(:disabled):hover {
+  box-shadow: inset 0 0 0 1px #618364;
+}
+.pb-choices button:disabled {
+  opacity: 0.52;
+}
+.pb-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(104px, 100%), 1fr));
+  gap: 8px;
+}
+.pb-grid .pb-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 89px;
+  padding: 7px 6px;
+  border: 1px solid #d6d8c6;
+  border-radius: 12px;
+  background: #faf7ea;
+  color: #394c3f;
+  font: 650 12px/1.2 var(--sans);
+  text-align: center;
+}
+.pb-grid .pb-slot:hover {
+  background: #f2eedb;
+}
+.pb-grid .pb-slot[aria-pressed='true'] {
+  border-color: #667e58;
+  background: #eef2e2;
+  box-shadow: inset 0 0 0 1px #667e58;
+}
+.pb-count,
+.pb-held {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  padding: 1px 5px;
+  border-radius: 12px;
+  color: #73562b;
+  background: #f3e3bb;
+  font: 730 11px/1.4 var(--sans);
+}
+.pb-dye {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #52674f;
+  font: 600 11px/1.35 var(--sans);
+}
+.pb-dye .style-swatch { width: 11px; height: 11px; }
+.pb-description .pb-dye { margin-top: 4px; }
+.pb-held {
+  right: auto;
+  left: 5px;
+  background: #486b4b;
+  color: #fffeee;
+}
+.pb-section + .pb-section {
+  border-top: 1px solid #d7d9c7;
+  padding-top: 16px;
+}
+.pb-section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 5px 10px;
+  margin-bottom: 10px;
+}
+.pb-shelf {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(86px, 100%), 1fr));
+  gap: 7px;
+}
+.pb-specimen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 9px 5px;
+  border-radius: 11px;
+  background: #e9efde;
+  text-align: center;
+  font: 600 12px/1.25 var(--sans);
+}
+.pb-specimen small {
+  margin-top: auto;
+  color: #53664e;
+  font-size: 11px;
+}
+.pb-undiscovered {
+  background: #f1efdf;
+}
+.pb-undiscovered .item-icon {
+  opacity: 0.55;
+  filter: grayscale(1);
+}
+.pb-entry {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  font: 650 14px/1.4 var(--sans);
+}
+.pb-entry + .pb-entry {
+  border-top: 1px solid #e4e5d7;
+}
+.pb-entry .item-icon {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+}

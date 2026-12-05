@@ -1,9 +1,11 @@
 import { esc } from './symbols.js';
 import { stamp } from '../client/overhead-models.js';
+import { oceanFill, overheadShore } from '../client/overhead-shore.js';
 import { drawFeature, surveyMarks, terrainDefs, OCEAN } from './terrain.js';
 import { WATER_RANGE } from '../sim/spatial.js';
 import { plazaPaths } from '../content/plaza-paths.js';
 
+export const PLAYER = '@player';
 const rounded = (n) => Math.round(n * 10) / 10;
 
 export function mapViewport(map, view) {
@@ -35,10 +37,12 @@ export function drawMap(map, project, selectedId, view) {
         .join('')
     : '';
   const markers = [];
-  function add(p, assetId, label, isSpawn = false, isPlayer = false) {
+  function add(p, assetId, label, isSpawn = false, isPlayer = false, appearance = p.appearance) {
     if ((isSpawn || isPlayer) && !overlays.spawns) return;
-    const [w, d] = assetOf(assetId)?.footprint || [1, 1];
-    const picked = selectedId === p.id;
+    const asset = assetOf(assetId);
+    const [w, d] = asset?.footprint || [1, 1];
+    const id = isPlayer ? PLAYER : p.id;
+    const picked = selectedId === id;
     const rot = 'rotate(' + -p.rotation + ')';
     const halo = picked
       ? '<rect x="' +
@@ -102,7 +106,7 @@ export function drawMap(map, project, selectedId, view) {
       z: p.z,
       html:
         '<g ' +
-        (isPlayer ? '' : 'data-marker="' + esc(p.id) + '"') +
+        'data-marker="' + esc(id) + '"' +
         ' aria-label="' +
         esc(label) +
         '" transform="translate(' +
@@ -118,7 +122,7 @@ export function drawMap(map, project, selectedId, view) {
         (isSpawn || isPlayer
           ? '<circle r=".8" fill="none" stroke="#5c866e" stroke-width=".08" stroke-dasharray=".12 .1"/>'
           : '') +
-        stamp(assetId) +
+        stamp(asset ?? assetId, appearance) +
         footprint +
         halo +
         facing +
@@ -131,10 +135,11 @@ export function drawMap(map, project, selectedId, view) {
   add(map.player, map.player.assetId, 'Player', false, true);
   for (const s of map.spawns) {
     const c = project.characters.find((c) => c.id === s.characterId);
-    add(s, c?.appearanceAssetId || 'gardener', c?.name || s.id, true);
+    add(s, c?.appearanceAssetId || 'gardener', c?.name || s.id, true, false, { ...c?.appearance, ...s.appearance });
   }
   const bounds = `x="${-map.width / 2}" y="${-map.depth / 2}" width="${map.width}" height="${map.depth}"`;
   const terrain = map.terrain;
+  const shore = overheadShore(map);
   const features = Array.isArray(terrain?.features) ? terrain.features.filter((f) => f?.id) : [];
   const layer = (kind) =>
     features
@@ -157,10 +162,9 @@ export function drawMap(map, project, selectedId, view) {
   const coast = terrain
     ? `
     <g data-marker="${OCEAN}" aria-label="Ocean"><title>Ocean</title>
-      <rect x="-100%" y="-100%" width="300%" height="300%" fill="#a7d1cf"/>
+      <rect x="-100%" y="-100%" width="300%" height="300%" fill="${oceanFill}"/>
       <rect x="-100%" y="-100%" width="300%" height="300%" fill="url(#bs-waves)"/>
-      <rect ${bounds} fill="none" stroke="#daebe0" stroke-width="1.28"/>
-      <rect ${bounds} fill="none" stroke="${selectedId === OCEAN ? '#467e81' : '#dfc592'}" stroke-width=".6"/>
+      ${selectedId === OCEAN ? `<rect ${bounds} fill="none" stroke="#467e81" stroke-width=".3"/>` : ''}
     </g>`
     : '';
   return (
@@ -171,8 +175,10 @@ export function drawMap(map, project, selectedId, view) {
     '<g clip-path="url(#bs-terrain)">' +
     layer('height') +
     layer('slope') +
+    shore.sand +
     layer('road') +
     `<g fill="none" stroke="#e5cb99" stroke-linecap="round" stroke-linejoin="round" pointer-events="none">${paths}</g>` +
+    shore.water +
     features
       .filter((f) => f !== picked)
       .map((f) => surveyMarks(f, terrain))
@@ -232,7 +238,7 @@ export function wireMap(svg, { view, map, project, select, move, redraw }) {
     const outside = Math.abs(start.x) > map.width / 2 || Math.abs(start.y) > map.depth / 2;
     const id = marker?.dataset.marker ?? (map.terrain && outside ? OCEAN : undefined);
     const preview = structuredClone(map);
-    const previewObject = [
+    const previewObject = id === PLAYER ? preview.player : [
       ...preview.placements,
       ...preview.spawns,
       ...(preview.testStarts || []),

@@ -4,7 +4,7 @@ Verified December 3, 2026. The shipped Garden Plaza starts with Robin, three tre
 
 ## Full-size town
 
-Alder Bay is the default map. Its eight named test starts, five bank-to-bank crossings, four slopes and ferry pier connect to the same walking network. The full suite now includes multi-resident decision, conversation and watering tests. [Town atlas and verification](alder-bay.md).
+Alder Bay is the default map. Its nine named test starts, five bank-to-bank crossings, five slopes and ferry pier connect to the same walking network. The full suite now includes multi-resident decision, conversation and watering tests. [Town atlas and verification](alder-bay.md).
 
 ## Garden Plaza simulation and authoring
 

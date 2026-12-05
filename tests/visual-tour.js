@@ -1,4 +1,4 @@
-// Follow notebook routes, then frame each activity family through both lenses.
+// Walk to destinations, then frame each activity family through both lenses.
 export async function visualTour({ id, name, page, button, go, act, camera, capture }) {
   await button('New Game').click();
   await button('Start in ' + name).click();

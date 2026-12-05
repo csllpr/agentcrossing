@@ -1,3 +1,5 @@
+import { appearanceModel } from './appearance.js';
+
 // Paths use placement coordinates in X/Z metres. A +90° heading turns +Z toward +X.
 export const COTTAGE_STEP = Object.freeze({ x: -0.22, z: 2.39 });
 
@@ -46,12 +48,12 @@ export function plazaPaths(map, assets, span = map.width) {
           ],
         },
       ];
-  const cottageIds = new Set(['house', 'sage-cottage', 'blue-cottage']);
+  const cottages = new Map(assets.filter((a) => appearanceModel(a) === 'cottage').map((a) => [a.id, a]));
   const paths = [...roads];
   if (!roads.length) return paths;
 
-  for (const house of map.placements.filter((p) => cottageIds.has(p.assetId))) {
-    const footprint = assets.find((a) => a.id === house.assetId)?.footprint;
+  for (const house of map.placements) {
+    const footprint = cottages.get(house.assetId)?.footprint;
     if (!footprint) continue;
     const angle = (house.rotation * Math.PI) / 180;
     const sin = Math.sin(angle),

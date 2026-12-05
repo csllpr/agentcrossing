@@ -2,7 +2,7 @@
 import * as T from 'three';
 import { waterAppearance } from '../content/living.js';
 import { riverbed } from './riverbed.js';
-import { Clay, group } from './geometry.js';
+import { Clay, disposeTree, group } from './geometry.js';
 import { surfaceAt } from '../content/terrain.js';
 const oak = '#ab7451',
   bark = '#775441',
@@ -268,7 +268,7 @@ function clear(group) {
   group.traverse((mesh) => mesh.geometry?.dispose());
   group.removeFromParent();
 }
-export function createLivingView(world) {
+export function createLivingView(world, looseTool) {
   const root = group(),
     fixtures = new Map(),
     actors = new Map(),
@@ -410,8 +410,13 @@ export function createLivingView(world) {
     for (const d of s.ground) {
       let mesh = loose.get(d.id);
       if (!mesh) {
-        mesh = group(root);
-        sculpt(mesh, (b) => specimen(b, d.stack.definitionId, 0, 0.16, 0));
+        const form = waterAppearance(s.items[d.stack.definitionId]);
+        mesh = looseTool?.(form, d.stack.appearance);
+        if (mesh) root.add(mesh);
+        else {
+          mesh = group(root);
+          sculpt(mesh, (b) => specimen(b, d.stack.definitionId, 0, 0.16, 0));
+        }
         loose.set(d.id, mesh);
       }
       mesh.visible = d.location === world.player.location;
@@ -419,7 +424,8 @@ export function createLivingView(world) {
     }
     for (const [id, mesh] of loose)
       if (!s.ground.some((d) => d.id === id)) {
-        clear(mesh);
+        mesh.removeFromParent();
+        disposeTree(mesh);
         loose.delete(id);
       }
     for (const view of actors.values()) {

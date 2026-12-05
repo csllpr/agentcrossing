@@ -525,6 +525,24 @@
   position: absolute !important;
   inset: 0;
 }
+.bs-compact-preview {
+  height: 180px;
+  min-height: 0;
+  margin-bottom: 14px;
+  border-radius: 7px;
+  overflow: hidden;
+}
+.bs-appearance-field > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.bs-appearance-field i {
+  width: 13px;
+  height: 13px;
+  border: 1px solid #344c3b40;
+  border-radius: 50%;
+}
 .bs-inspector dl {
   margin: 0;
 }

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { containsFeature, groundHeight, surfaceAt, validateTerrain } from '../content/terrain.js';
+import {
+  BODY_RADIUS, containsFeature, groundHeight, submergedGroundRects, surfaceAt, validateTerrain,
+} from '../content/terrain.js';
 import { createNavigation } from '../sim/spatial.js';
 import { createWorld } from '../sim/world.js';
 import { attachResidents, controllerFor } from '../residents/index.js';
@@ -118,6 +120,52 @@ test('water is impassable between banks; a bridge permits a continuous cardinal 
   assert.equal(narrow.clear({ x: -1, z: 0 }, { x: 1, z: 0 }), false);
 });
 
+test('walking stops where each ramp gets too deep, including the width of the walker', () => {
+  for (const [uphill, dx, dz] of [['west', 1, 0], ['east', -1, 0], ['north', 0, 1], ['south', 0, -1]]) {
+    const map = mapWith(feature('slope', 0, 0, 8, 8, { rise: -2.4, uphill }));
+    const nav = createNavigation(map, []);
+    const at = (d) => ({ x: d * dx, z: d * dz });
+    assert.equal(surfaceAt(map, dx * 2.5, dz * 2.5).kind, 'shallows');
+    assert.equal(surfaceAt(map, dx * 2.6, dz * 2.6).kind, 'deep-water');
+    assert.ok(nav.clear(at(-4), at(2.5 - BODY_RADIUS - 0.01)), uphill);
+    assert.equal(nav.clear(at(-4), at(2.5 - BODY_RADIUS + 0.01)), false, uphill);
+    assert.equal(nav.clear(at(3), at(3)), false, uphill);
+  }
+});
+
+test('a thin deep channel blocks a crossing and the route planner goes around it', () => {
+  const map = mapWith(
+    feature('slope', -2, 0, 4, 4, { id: 'west', rise: -1.951, uphill: 'west' }),
+    feature('slope', 2, 0, 4, 4, { id: 'east', rise: -1.951, uphill: 'east' }),
+  );
+  map.placements = [{ id: 'bed', assetId: 'flower-bed', x: 6, z: 0, rotation: 0 }];
+  const nav = createNavigation(map, assets);
+  const start = { x: -5, z: 0 };
+  assert.equal(nav.terrainConnected(start, { x: 5, z: 0 }), false);
+  assert.equal(nav.clear(start, { x: 5, z: 0 }), false);
+  const route = nav.route(start, nav.getBox('bed'));
+  assert.ok(route?.some((p) => Math.abs(p.z) > 2), 'route passes around the channel end');
+  for (const [i, end] of route.entries()) assert.ok(nav.clear(i ? route[i - 1] : start, end));
+});
+
+test('submerged rectangles follow the highest overlapping relief and leave channels and decks clear', () => {
+  const map = mapWith(
+    feature('slope', 0, 0, 8, 8, { id: 'east', rise: -2.4, uphill: 'west' }),
+    feature('slope', 0, 0, 8, 8, { id: 'south', rise: -2.4, uphill: 'north' }),
+    feature('height', 3, 3, 1, 1, { rise: -2.2 }),
+    feature('bridge', 3.3, 3.3, 0.2, 0.2),
+    feature('river', 3.8, 3, 0.2, 1.5),
+  );
+  const rects = submergedGroundRects(map, -0.95);
+  for (let x = -4.01; x < 4.1; x += 0.09) {
+    for (let z = -4.02; z < 4.1; z += 0.09) {
+      const surface = surfaceAt(map, x, z);
+      const covers = rects.filter((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
+      assert.equal(covers.length, Number(surface.kind === 'deep-water'), [x, z].join(','));
+    }
+  }
+});
+
 test('a terrace is reachable through its slope, including resident navigation and actor elevation', () => {
   const map = mapWith(terrace, slope);
   const nav = createNavigation(map, []);
@@ -163,7 +211,7 @@ test('legacy maps keep level ground and malformed terrain is diagnosed by owner'
     baseHeight: 0,
     seaLevel: 1,
     features: [
-      feature('slope', 12, 0, 3, 3, { rise: -1, uphill: 'up' }),
+      feature('slope', 12, 0, 3, 3, { rise: 0, uphill: 'up' }),
       feature('unknown', 0, 0, 2, 2),
       null,
     ],
@@ -188,4 +236,18 @@ test('actor starts in a river identify the actor and water feature, while starts
   map.player.z = 3;
   map.spawns[0].z = 3;
   validateTerrain(map, (_, message) => assert.fail(message));
+});
+
+test('authored starts leave room for the whole actor at the wading limit', () => {
+  const map = mapWith(feature('height', 2, 0, 4, 8, { id: 'seabed', rise: -2.2 }));
+  map.player.x = 1;
+  map.spawns = [{ id: 'resident', x: -0.2, z: 0 }];
+  map.testStarts = [{ id: 'dry-start', x: -0.5, z: 0 }];
+  const errors = [];
+  validateTerrain(map, (owner, message) => errors.push({ owner, message }));
+  assert.deepEqual(errors.map((e) => e.owner), ['island/player', 'island/resident']);
+  assert.ok(errors.every((e) => e.message.includes('seabed')));
+  const nav = createNavigation(map, []);
+  for (const actor of [map.player, ...map.spawns, ...map.testStarts])
+    assert.equal(nav.clear(actor, actor), actor.id === 'dry-start');
 });

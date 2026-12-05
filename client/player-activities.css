@@ -1,0 +1,172 @@
+.pa-view {
+  display: grid;
+  row-gap: 14px;
+  color: #2d4b3c;
+  font-family: var(--sans);
+}
+.pa-view [hidden] {
+  display: none;
+}
+.pa-view .pa-tip,
+.pa-view .pa-empty p {
+  margin: 0;
+  color: #586856;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.pa-view .pa-search,
+.pa-view .pa-select {
+  min-height: 40px;
+  border: 1px solid #b8c4ae;
+  border-radius: 10px;
+  padding: 7px 12px;
+  color: #294638;
+  background: #fffdf4;
+  font: 550 14px var(--sans);
+}
+.pa-view .pa-search {
+  width: 100%;
+}
+.pa-view .pa-search::placeholder {
+  color: #6a7768;
+}
+.pa-view .pa-places {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+  gap: 7px;
+}
+.pa-view .pa-place {
+  display: flex;
+  align-items: center;
+  text-align: start;
+  gap: 9px;
+  min-width: 0;
+  min-height: 57px;
+  padding: 8px 10px;
+  background: #fffdf4;
+  color: inherit;
+  border: 1px solid #d0d5c3;
+  border-radius: 11px;
+}
+.pa-view .pa-mark {
+  height: 32px;
+  width: 32px;
+  border-radius: 50%;
+  background: #eceddb;
+  color: #688660;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+}
+.pa-view .pa-mark svg {
+  width: 18px;
+  height: 18px;
+}
+.pa-view .item-icon {
+  margin: 0;
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+.pa-view .pa-place-copy {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.18;
+}
+.pa-view .pa-place-copy strong {
+  font: 650 14px/1.25 var(--sans);
+}
+.pa-view .pa-place-copy small,
+.pa-view .pa-offer small,
+.pa-view .pa-range {
+  display: block;
+  margin-top: 2px;
+  color: #5d705d;
+  font: 500 11px/1.3 var(--sans);
+}
+.pa-view .pa-range {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.pa-view .pa-arrow {
+  color: #6e8968;
+  font-size: 20px;
+}
+.pa-view .pa-group {
+  margin: 0;
+  padding: 0;
+}
+.pa-view .pa-group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 9px;
+  color: #324f3c;
+  font: 400 21px/1.15 var(--serif);
+}
+.pa-view .pa-offers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 214px), 1fr));
+  gap: 6px;
+}
+.pa-view .pa-offer {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  text-align: start;
+  border: 1px solid #c9d1bd;
+  border-radius: 9px;
+  background: #fffcf2;
+  color: #2d4b3b;
+  padding: 9px 12px;
+  min-height: 40px;
+  font: 600 13px/1.35 var(--sans);
+}
+.pa-view .pa-offer:disabled {
+  background: #eeeee4;
+  border-color: #dbddce;
+  color: #626957;
+}
+.pa-view .pa-offer:hover:enabled,
+.pa-view .pa-place:hover {
+  background: #eef2e3;
+  border-color: #91a78a;
+}
+.pa-view .pa-market-tools,
+.pa-view .pa-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.pa-view .pa-market-tools {
+  margin-bottom: 8px;
+}
+.pa-view .pa-empty {
+  justify-content: space-between;
+  padding: 14px;
+  background: #edf1e2;
+  border-radius: 12px;
+}
+.pa-view .pa-cta {
+  padding: 8px 13px;
+  min-height: 38px;
+  border: 1px solid #355b47;
+  border-radius: 9px;
+  background: #355b47;
+  color: #fffdf1;
+  font: 650 13px/1.3 var(--sans);
+}
+.pa-view .pa-invitation {
+  border-top: 1px solid #d3d7c5;
+  padding: 12px 0 0;
+}
+.pa-view .pa-invitation summary {
+  color: #375941;
+  font-weight: 650;
+  cursor: pointer;
+}
+.pa-view .pa-invitation .pa-select {
+  margin: 9px 5px 0 0;
+  max-width: 100%;
+}

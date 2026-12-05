@@ -69,8 +69,8 @@ export function townHorizon(scene, placements, actors, map) {
   const clay = surface.clone();
   const depth = new T.MeshDepthMaterial();
   bendMaterial(depth, uniforms);
-  const visited = new Set();
-  scene.traverse((mesh) => {
+  const visited = new WeakSet();
+  function prepare(mesh) {
     if (!mesh.isMesh) return;
     if (mesh.material === surface) mesh.material = clay;
     if (!visited.has(mesh.material)) {
@@ -81,9 +81,10 @@ export function townHorizon(scene, placements, actors, map) {
     // The terrain batches span the island. Individual models receive tighter
     // conservative bounds below, so meshes on the skyline never pop into view.
     mesh.frustumCulled = false;
-  });
+  }
+  scene.traverse(prepare);
   scene.updateMatrixWorld(true);
-  const bounds = [];
+  const bounds = new Map();
   const inverse = new T.Matrix3();
   function refresh(entry) {
     const { mesh, local, world, up } = entry;
@@ -92,16 +93,20 @@ export function townHorizon(scene, placements, actors, map) {
     entry.scale = up.length();
   }
   function track(root, moving) {
+    const entries = [];
+    root.updateWorldMatrix(true, true);
     root.traverse((mesh) => {
       if (!mesh.isMesh) return;
+      prepare(mesh);
       if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
       const local = mesh.geometry.boundingSphere;
       mesh.boundingSphere = local.clone();
       mesh.frustumCulled = true;
       const entry = { mesh, local, world: new T.Sphere(), up: new T.Vector3(), scale: 1, moving };
       refresh(entry);
-      bounds.push(entry);
+      entries.push(entry);
     });
+    bounds.set(root, entries);
   }
   for (const root of placements.values()) track(root, false);
   for (const root of actors) track(root, true);
@@ -119,18 +124,20 @@ export function townHorizon(scene, placements, actors, map) {
     uniforms.curveEdge.value = edge;
     uniforms.curveStrength.value = strength;
     const drop = (depth) => strength * Math.max(0, depth) ** 2;
-    for (const actor of actors) actor.updateWorldMatrix(true, true);
-    for (const entry of bounds) {
-      if (entry.moving) refresh(entry);
-      const { mesh, local, world, up, scale } = entry;
-      const distance = firstPerson
-        ? Math.hypot(world.center.x - player.x, world.center.z - player.z)
-        : -world.center.z;
-      const d = distance - edge;
-      const offset = drop(d);
-      mesh.boundingSphere.center.copy(local.center).addScaledVector(up, -offset);
-      mesh.boundingSphere.radius = local.radius + (drop(d + world.radius) - offset) * scale;
+    for (const [root, entries] of bounds) {
+      if (entries[0]?.moving) root.updateWorldMatrix(true, true);
+      for (const entry of entries) {
+        if (entry.moving) refresh(entry);
+        const { mesh, local, world, up, scale } = entry;
+        const distance = firstPerson
+          ? Math.hypot(world.center.x - player.x, world.center.z - player.z)
+          : -world.center.z;
+        const d = distance - edge;
+        const offset = drop(d);
+        mesh.boundingSphere.center.copy(local.center).addScaledVector(up, -offset);
+        mesh.boundingSphere.radius = local.radius + (drop(d + world.radius) - offset) * scale;
+      }
     }
   }
-  return { update, dispose: () => depth.dispose() };
+  return { update, track, dispose: () => depth.dispose() };
 }

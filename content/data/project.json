@@ -48,14 +48,23 @@
           "x": 12.5,
           "z": -4.4,
           "rotation": 0
+        },
+        {
+          "id": "guest-lodge",
+          "name": "Guest lodge",
+          "assetId": "blue-cottage",
+          "x": 11.65,
+          "z": 8,
+          "rotation": 180,
+          "appearance": { "roofColor": "lagoon" }
         }
       ],
       "spawns": [
         {
           "id": "robin-spawn",
           "characterId": "robin",
-          "x": -2,
-          "z": -0.5,
+          "x": 5.3,
+          "z": 4.6,
           "rotation": 90,
           "targetId": "bed-01",
           "toolAssetId": "watering-can"
@@ -183,14 +192,20 @@
           "assetId": "market-stall",
           "x": 7.1,
           "z": -4.5,
-          "rotation": 0
+          "rotation": 0,
+          "appearance": {
+            "dyeColor": "sage"
+          }
         },
         {
           "id": "square-bench",
           "assetId": "park-bench",
           "x": -7.25,
           "z": -1.05,
-          "rotation": 90
+          "rotation": 90,
+          "appearance": {
+            "dyeColor": "lagoon"
+          }
         },
         {
           "id": "market-directions",
@@ -348,14 +363,24 @@
           "assetId": "house",
           "x": -34,
           "z": 14.4,
-          "rotation": 180
+          "rotation": 180,
+          "appearance": {
+            "style": "timber",
+            "decoration": "shutters",
+            "roofColor": "plum"
+          }
         },
         {
           "id": "rose-cottage",
           "assetId": "sage-cottage",
           "x": -24,
           "z": 14.2,
-          "rotation": 180
+          "rotation": 180,
+          "appearance": {
+            "decoration": "flowers",
+            "wallColor": "linen",
+            "roofColor": "rose"
+          }
         },
         {
           "id": "keeper-cottage",
@@ -369,7 +394,10 @@
           "assetId": "blue-cottage",
           "x": 47,
           "z": -3,
-          "rotation": 0
+          "rotation": 0,
+          "appearance": {
+            "decoration": "plain"
+          }
         },
         {
           "id": "cottage-alder-01",
@@ -736,7 +764,10 @@
           "assetId": "waypost",
           "x": -0.4,
           "z": 42.1,
-          "rotation": 0
+          "rotation": 0,
+          "appearance": {
+            "dyeColor": "indigo"
+          }
         },
         {
           "id": "quay-pine-01",
@@ -797,15 +828,15 @@
         {
           "id": "south-alder-01",
           "assetId": "tree",
-          "x": 37.5,
-          "z": 34.7,
+          "x": 39,
+          "z": 31.3,
           "rotation": 0
         },
         {
           "id": "south-alder-02",
           "assetId": "tree",
-          "x": 40,
-          "z": 38,
+          "x": 44,
+          "z": 35,
           "rotation": 0
         },
         {
@@ -908,12 +939,51 @@
           "x": -3,
           "z": 18,
           "rotation": 90
+        },
+        {
+          "id": "cockle-beach",
+          "name": "Cockle Beach",
+          "x": 36.5,
+          "z": 39,
+          "rotation": 270
         }
       ],
       "terrain": {
         "baseHeight": 1.2,
         "seaLevel": 0,
         "features": [
+          {
+            "id": "cockle-beach-shelf",
+            "name": "Cockle Beach Shelf",
+            "kind": "height",
+            "x": 19.5,
+            "z": 39,
+            "width": 7,
+            "depth": 14,
+            "rise": -2.4
+          },
+          {
+            "id": "cockle-beach-approach",
+            "name": "Cockle Beach Approach",
+            "kind": "slope",
+            "x": 34.5,
+            "z": 39,
+            "width": 23,
+            "depth": 14,
+            "rise": -2.4,
+            "uphill": "east"
+          },
+          {
+            "id": "cockle-north-bank",
+            "name": "Cockle North Bank",
+            "kind": "slope",
+            "x": 31,
+            "z": 34.5,
+            "width": 30,
+            "depth": 5,
+            "rise": -2.4,
+            "uphill": "north"
+          },
           {
             "id": "granite-ridge",
             "name": "Granite Ridge",
@@ -1054,28 +1124,30 @@
             "id": "harbour-inner-basin",
             "name": "Inner Harbour",
             "kind": "river",
-            "x": 14,
+            "x": 10,
             "z": 39.5,
-            "width": 20,
+            "width": 12,
             "depth": 3
           },
           {
             "id": "harbour-outer-basin",
             "name": "Alder Bay",
             "kind": "river",
-            "x": 14.5,
+            "x": 8.5,
             "z": 44.5,
-            "width": 27,
+            "width": 15,
             "depth": 7
           },
           {
             "id": "harbour-tidal-flats",
-            "name": "Cockle Flats",
-            "kind": "river",
-            "x": 33.5,
-            "z": 46,
-            "width": 11,
-            "depth": 4
+            "name": "Cockle Flats South Bank",
+            "kind": "slope",
+            "x": 31,
+            "z": 43.5,
+            "width": 30,
+            "depth": 5,
+            "rise": -2.4,
+            "uphill": "south"
           },
           {
             "id": "west-cove",
@@ -1342,14 +1414,23 @@
       "name": "June",
       "description": "Tends the beds at Kitchen Garden.",
       "appearanceAssetId": "june-appearance",
-      "controllerId": "gardening"
+      "controllerId": "gardening",
+      "appearance": {
+        "headwear": "brim",
+        "hairStyle": "tuft",
+        "hatColor": "marigold"
+      }
     },
     {
       "id": "ellis",
       "name": "Ellis",
       "description": "Looks after the nursery bed in East Orchard.",
       "appearanceAssetId": "ellis-appearance",
-      "controllerId": "gardening"
+      "controllerId": "gardening",
+      "appearance": {
+        "topStyle": "cardigan",
+        "topColor": "indigo"
+      }
     }
   ],
   "assets": [
@@ -1362,7 +1443,8 @@
       "footprint": [
         4.8,
         3.8
-      ]
+      ],
+      "appearanceModel": "cottage"
     },
     {
       "id": "tree",
@@ -1395,7 +1477,8 @@
       "footprint": [
         0.7,
         0.7
-      ]
+      ],
+      "appearanceModel": "tabby"
     },
     {
       "id": "watering-can",
@@ -1406,7 +1489,8 @@
       "footprint": [
         0.5,
         0.35
-      ]
+      ],
+      "appearanceModel": "can"
     },
     {
       "id": "player",
@@ -1417,7 +1501,8 @@
       "footprint": [
         0.7,
         0.7
-      ]
+      ],
+      "appearanceModel": "villager"
     },
     {
       "id": "town-hall",
@@ -1439,7 +1524,8 @@
       "footprint": [
         3,
         2
-      ]
+      ],
+      "appearanceModel": "marketStall"
     },
     {
       "id": "park-bench",
@@ -1450,7 +1536,8 @@
       "footprint": [
         1.8,
         0.8
-      ]
+      ],
+      "appearanceModel": "parkBench"
     },
     {
       "id": "pine-tree",
@@ -1472,7 +1559,8 @@
       "footprint": [
         0.55,
         0.55
-      ]
+      ],
+      "appearanceModel": "waypost"
     },
     {
       "id": "sage-cottage",
@@ -1483,7 +1571,11 @@
       "footprint": [
         4.8,
         3.8
-      ]
+      ],
+      "appearanceModel": "cottage",
+      "appearance": {
+        "style": "timber"
+      }
     },
     {
       "id": "blue-cottage",
@@ -1494,7 +1586,12 @@
       "footprint": [
         4.8,
         3.8
-      ]
+      ],
+      "appearanceModel": "cottage",
+      "appearance": {
+        "style": "coastal",
+        "decoration": "shutters"
+      }
     },
     {
       "id": "june-appearance",
@@ -1505,7 +1602,8 @@
       "footprint": [
         0.7,
         0.7
-      ]
+      ],
+      "appearanceModel": "tabby"
     },
     {
       "id": "ellis-appearance",
@@ -1516,7 +1614,8 @@
       "footprint": [
         0.7,
         0.7
-      ]
+      ],
+      "appearanceModel": "tabby"
     }
   ],
   "defaultMapId": "alder-bay"

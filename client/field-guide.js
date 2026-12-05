@@ -22,75 +22,89 @@ function bearing(from, to) {
   ];
   return Math.round(Math.hypot(dx, dz)) + ' m ' + direction;
 }
-export function mountFieldGuide(root, ui, world, project, clearInput, saveQuit, arrived) {
+export function mountDebugMenu(root, world, project, { clearInput, notify, track, onRestart }) {
   const dialog = el('dialog', undefined, 'field-guide');
-  dialog.setAttribute('aria-label', 'Town notebook');
+  dialog.setAttribute('aria-label', 'Debug menu');
   const head = el('header');
-  const heading = el('h2', 'Town notebook');
+  head.append(el('h2', 'Debug menu'));
+  if (onRestart) {
+    head.append(
+      button('Restart playtest', () => {
+        dialog.close();
+        onRestart();
+      }),
+    );
+  }
   const close = button('Close', () => dialog.close());
-  head.append(heading, close);
+  close.autofocus = true;
+  head.append(close);
   const nav = el('nav'),
     body = el('section'),
     note = el('p', '', 'guide-feedback');
+  nav.setAttribute('aria-label', 'Debug tools');
   note.setAttribute('role', 'status');
-  dialog.append(head, nav, body, note);
-  const toggle = button('Notebook', () => show());
-  toggle.className = 'notebook-button';
-  toggle.title = 'Town notebook (F)';
-  const toast = el('output', '', 'action-result');
-  toast.hidden = true;
-  const pin = el('div', '', 'destination-pin');
-  pin.hidden = true;
-  const quick = button('', () => useNearby());
-  quick.className = 'nearby-action';
-  quick.hidden = true;
-  ui.append(toggle, toast, pin, quick);
-  let nearby,
-    nextScan = 0;
+  const pinLabel = el('label', undefined, 'trace-option');
+  const pin = el('input');
+  pin.type = 'checkbox';
+  pinLabel.append(pin, ' Show trace during play');
+  pinLabel.hidden = true;
+  const overlay = el('pre', undefined, 'live-trace');
+  overlay.setAttribute('aria-label', 'Live simulation trace');
+  overlay.hidden = true;
+  pin.onchange = () => {
+    overlay.hidden = !pin.checked;
+    if (pin.checked) overlay.scrollTop = overlay.scrollHeight;
+  };
+  dialog.append(head, nav, pinLabel, body, note);
   let actor = world.player,
     tab = 'Actions',
-    tracking,
-    timer,
-    busy = false;
+    traceTail;
+  const trace = el('pre', undefined, 'debug-trace');
+  for (const page of ['Actions', 'Pockets', 'Places', 'Journal', 'Trace']) {
+    nav.append(
+      button(page, () => {
+        tab = page;
+        refresh();
+      }),
+    );
+  }
   const displayName = (a) =>
     a === world.player
       ? 'You'
       : a.name || project.characters.find((c) => c.id === a.characterId)?.name || a.id;
-  function notify(text) {
-    clearTimeout(timer);
-    toast.textContent = text;
-    toast.hidden = false;
-    timer = setTimeout(() => {
-      toast.hidden = true;
-    }, 4500);
-  }
-  const allTargets = () => {
-    const fixtures = [...(world.living?.targets(actor) ?? []), ...(world.town?.targets?.(actor) ?? [])];
-    const placed =
-      actor.location && actor.location !== 'outdoors'
-        ? []
-        : world.placements.map((p) => ({
-            ...p,
-            name: project.assets.find((a) => a.id === p.assetId)?.name || p.id,
-          }));
-    return [...new Map([...placed, ...fixtures].map((p) => [p.id, p])).values()];
-  };
+  const allTargets = () =>
+    world.targets(actor).map((target) => ({
+      ...target,
+      name: target.name || project.assets.find((asset) => asset.id === target.assetId)?.name || target.id,
+    }));
   const targetsByDistance = () =>
     allTargets().sort(
       (a, b) => Math.hypot(actor.x - a.x, actor.z - a.z) - Math.hypot(actor.x - b.x, actor.z - b.z),
     );
   function refresh() {
-    nav.replaceChildren();
     body.replaceChildren();
+    body.scrollTop = 0;
     note.textContent = '';
-    for (const page of ['Actions', 'Pockets', 'Places', 'Journal']) {
-      const b = button(page, () => {
-        tab = page;
-        refresh();
-      });
-      b.setAttribute('aria-pressed', String(tab === page));
-      nav.append(b);
+    for (const b of nav.children) b.setAttribute('aria-pressed', String(tab === b.textContent));
+    pinLabel.hidden = tab !== 'Trace';
+    if (tab === 'Trace') {
+      body.append(trace);
+      renderTrace();
+      body.scrollTop = body.scrollHeight;
+      return;
     }
+    const label = el('label', 'Choose who acts ');
+    const actors = [world.player, ...world.residents.filter((r) => world.canTalk(r.id))];
+    if (!actors.includes(actor)) actor = world.player;
+    const selector = el('select');
+    for (const person of actors)
+      selector.add(new Option(displayName(person), person.id, false, actor === person));
+    selector.onchange = () => {
+      actor = actors.find((a) => a.id === selector.value);
+      refresh();
+    };
+    label.append(selector);
+    body.append(label);
     const account = world.living?.account(actor);
     const catalog = world.living?.state.items || {};
     const itemName = (id) => catalog[id]?.name ?? words(id);
@@ -113,9 +127,8 @@ export function mountFieldGuide(root, ui, world, project, clearInput, saveQuit, 
             note.textContent = result.reason;
             return;
           }
-          tracking = { target, traveller: actor };
           dialog.close();
-          update();
+          track(target, actor);
         });
         row.title = 'Walk here';
         row.dataset.destination = target.id;
@@ -192,21 +205,11 @@ export function mountFieldGuide(root, ui, world, project, clearInput, saveQuit, 
       }
       return;
     }
-    const label = el('label', 'Choose who acts ');
-    const actors = [world.player, ...world.residents.filter((r) => world.canTalk(r.id))];
-    if (!actors.includes(actor)) actor = world.player;
-    const selector = el('select');
-    for (const person of actors)
-      selector.add(new Option(displayName(person), person.id, false, actor === person));
-    selector.onchange = () => {
-      actor = actors.find((a) => a.id === selector.value);
-      refresh();
-    };
-    label.append(selector);
-    body.append(label);
+    body.append(el('p', `${actor.id} · ${actor.mode} · X ${actor.x.toFixed(1)}, Z ${actor.z.toFixed(1)}`));
     const targets = new Map(allTargets().map((t) => [t.id, t.name || words(t.id)]));
     const groups = new Map();
     for (const action of world.actions(actor.id)) {
+      if (action.type === 'set-appearance') continue;
       const key = action.targetId || actor.id;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(action);
@@ -265,113 +268,38 @@ export function mountFieldGuide(root, ui, world, project, clearInput, saveQuit, 
     }
     if (!groups.size) body.append(el('p', 'Walk closer to a town fixture or open Places to find one.'));
   }
-  function useNearby() {
-    if (!nearby || dialog.open || busy) return;
-    const result = world.request(world.player.id, nearby);
-    notify(result.reason);
-    nextScan = 0;
-  }
-  function scanNearby() {
-    if (world.time < nextScan) return;
-    nextScan = world.time + 0.25;
-    const actions = world.actions(world.player.id);
-    // Keep time-sensitive inputs immediately available while the town is running.
-    const priorities = [
-      'reel',
-      'hook',
-      'catch',
-      'surface',
-      'pickup',
-      'water',
-      'enter',
-      'exit',
-      'sit',
-      'stand',
-      'get-up',
-      'harvest',
-      'pick',
-      'shake',
-      'read',
-      'browse',
-      'display',
-      'notice',
-      'cast',
-      'swing',
-      'beachcomb',
-    ];
-    nearby = priorities
-      .map((type) => actions.find((a) => a.type === type && a.available !== false))
-      .find(Boolean);
-    quick.hidden = !nearby;
-    if (nearby) {
-      const caption = 'X · ' + nearby.label;
-      if (quick.textContent !== caption) quick.textContent = caption;
-    }
+  function renderTrace() {
+    trace.textContent =
+      world.trace
+        .map(({ time, kind, ...details }) => time.toFixed(2) + 's ' + kind + '  ' + JSON.stringify(details))
+        .join('\n') || 'No events recorded.';
+    overlay.textContent = trace.textContent;
+    traceTail = world.trace.at(-1);
   }
   function update() {
-    scanNearby();
-    const favour = world.living?.state.favours.find(
-      (f) => f.courier === world.player.id && f.status === 'offered',
-    );
-    if (favour && toggle.dataset.favour !== favour.id) {
-      toggle.dataset.favour = favour.id;
-      const resident = world.actor(favour.requester);
-      notify(
-        (resident ? displayName(resident) : 'A neighbour') +
-          ' is asking for an apple. Open the notebook to answer.',
-      );
-    }
-    if (tracking && tracking.traveller.mode !== 'walking') {
-      const { traveller, target } = tracking;
-      const outcome = traveller.lastOutcome;
-      if (traveller === world.player && outcome?.action === 'walk' && outcome.status === 'completed')
-        arrived?.(target);
-      tracking = null;
-    }
-    pin.hidden = !tracking;
-    if (tracking) {
-      const { target, traveller } = tracking;
-      const who = traveller === world.player ? '' : displayName(traveller) + ' · ';
-      pin.textContent = who + (target.name || words(target.id)) + ' · ' + bearing(traveller, target);
+    if (((dialog.open && tab === 'Trace') || pin.checked) && traceTail !== world.trace.at(-1)) {
+      const atEnd = body.scrollTop + body.clientHeight >= body.scrollHeight - 2;
+      renderTrace();
+      if (atEnd) body.scrollTop = body.scrollHeight;
+      if (pin.checked) overlay.scrollTop = overlay.scrollHeight;
     }
   }
   function show() {
-    if (dialog.open || busy) return;
+    if (dialog.open) return;
     clearInput();
     actor = world.player;
     tab = 'Actions';
     refresh();
     dialog.showModal();
   }
-  root.append(dialog);
-  if (saveQuit) {
-    const save = button('Save & Quit', async () => {
-      if (busy) return;
-      clearInput();
-      busy = true;
-      save.disabled = true;
-      try {
-        await saveQuit();
-      } catch (error) {
-        notify(error.message);
-      } finally {
-        busy = false;
-        save.disabled = false;
-      }
-    });
-    ui.querySelector('.hud-actions').append(save);
-  }
+  root.append(overlay, dialog);
   return {
     dialog,
     show,
     update,
-    useNearby,
-    get saving() {
-      return busy;
-    },
     dispose() {
-      clearTimeout(timer);
       dialog.remove();
+      overlay.remove();
     },
   };
 }

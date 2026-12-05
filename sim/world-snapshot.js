@@ -1,3 +1,4 @@
+import { appearanceModel, validateAppearance } from '../content/appearance.js';
 import { validLines } from '../content/dialogue.js';
 import { validateTerrain } from '../content/terrain.js';
 import { DAY_MINUTES } from './day-clock.js';
@@ -10,7 +11,7 @@ function damaged(field) {
   throw new Error('Damaged gameplay snapshot (' + field + ')');
 }
 
-export function validateSnapshot(data, world) {
+export function validateSnapshot(data, world, project) {
   if (![1, 2].includes(data?.version)) throw new Error('Unsupported gameplay snapshot version');
   if (data.version === 2 && (
     !positiveCount(data.day) || data.day < 1 || !minute(data.calendarMinute) ||
@@ -41,6 +42,11 @@ export function validateSnapshot(data, world) {
   if (!world.residents.every((r) => actorIds.has(r.id))) damaged('missing resident');
   if (!Array.isArray(data.placements) || data.placements.length !== world.placements.length)
     damaged('placements');
+  function checkAppearance(record, assetId) {
+    if (record.appearance === undefined) return;
+    const asset = project.assets.find((a) => a.id === assetId);
+    if (validateAppearance(appearanceModel(asset), record.appearance).length) damaged('appearance');
+  }
   const placementIds = new Set();
   for (const p of data.placements) {
     if (
@@ -50,6 +56,7 @@ export function validateSnapshot(data, world) {
     )
       damaged('placement');
     if (p.assetId === 'flower-bed' && typeof p.wet !== 'boolean') damaged('soil');
+    checkAppearance(p, p.assetId);
     placementIds.add(p.id);
   }
   if (data.terrain != null)
@@ -65,6 +72,12 @@ export function validateSnapshot(data, world) {
     );
   const claims = new Set();
   for (const actor of [data.player, ...data.residents]) {
+    if (actor === data.player && actor.assetId !== undefined && actor.assetId !== world.player.assetId)
+      damaged('player asset');
+    const actorAssetId = actor === data.player
+      ? world.player.assetId
+      : project.characters?.find((c) => c.id === actor.characterId)?.appearanceAssetId;
+    checkAppearance(actor, actorAssetId);
     if (
       !pose(actor) ||
       ![actor.y, actor.progress].every(Number.isFinite) ||

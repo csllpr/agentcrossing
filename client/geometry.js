@@ -75,13 +75,23 @@ export class Clay {
     this.piece(g, c, p, [1, 1, 1], rot);
     g.dispose();
   }
-  finish(parent) {
+  finish(parent, existingMesh) {
     if (!this.shapes.length) return;
     const geom = mergeGeometries(this.shapes);
-    const mesh = new T.Mesh(geom, surface);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    parent.add(mesh);
+    const mesh = existingMesh ?? new T.Mesh(geom, surface);
+    if (existingMesh) {
+      // The horizon tracks the local sphere by reference for moving actors.
+      if (mesh.geometry.boundingSphere) {
+        geom.boundingSphere = mesh.geometry.boundingSphere;
+        geom.computeBoundingSphere();
+      }
+      mesh.geometry.dispose();
+      mesh.geometry = geom;
+    } else {
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      parent.add(mesh);
+    }
     this.shapes.forEach((g) => g.dispose());
     this.shapes = [];
     return mesh;
@@ -104,6 +114,7 @@ export function disposeTree(root) {
     materials = new Set(),
     textures = new Set();
   root.traverse((o) => {
+    if (o.isInstancedMesh) o.dispose();
     if (o.geometry) geometries.add(o.geometry);
     if (o.material && o.material !== surface) materials.add(o.material);
   });

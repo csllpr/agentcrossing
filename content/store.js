@@ -2,6 +2,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { replaceDocument, revisionOf, failure } from './atomic-document.js';
 import { resolve } from 'node:path';
 import { parseProject, serializeProject, validateProject } from './index.js';
+import { validateAppearanceRecipe } from './appearance.js';
 
 export function projectStore(file, root) {
   async function inspect(project) {
@@ -11,7 +12,9 @@ export function projectStore(file, root) {
       try {
         const info = await stat(resolve(root, asset.source));
         if (!info.isFile()) throw new Error();
-        JSON.parse(await readFile(resolve(root, asset.source), 'utf8'));
+        const recipe = JSON.parse(await readFile(resolve(root, asset.source), 'utf8'));
+        const issue = validateAppearanceRecipe(asset, recipe);
+        if (issue) diagnostics.push({ owner: asset.id, message: issue });
       } catch {
         diagnostics.push({
           owner: asset.id,

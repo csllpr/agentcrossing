@@ -63,3 +63,13 @@ test('authored roads set their own ends and width, and cottage entries meet the 
   map.terrain.features = [];
   assert.deepEqual(plazaPaths(map, assets), []);
 });
+
+test('a custom cottage recipe gets the same front-step approach as a built-in house', () => {
+  const asset = { id: 'lighthouse-keepers-home', source: 'content/models/keepers-home.json',
+    appearanceModel: 'cottage', footprint: [4.8, 3.8] };
+  const instance = { ...cottage, assetId: asset.id, appearance: { style: 'coastal' } };
+  assert.deepEqual(
+    plazaPaths({ ...map, placements: [instance] }, [asset]),
+    plazaPaths({ ...map, placements: [cottage] }, assets),
+  );
+});

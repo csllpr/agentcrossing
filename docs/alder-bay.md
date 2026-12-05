@@ -20,6 +20,7 @@ Press **M** in Play to pause, find the player and residents, or restart at a num
 | [Kitchen Garden](http://127.0.0.1:4173/play?map=alder-bay&start=kitchen-garden) | Inspect June’s independent gardening activity. Trace entries identify the resident that observed, proposed or completed each action. |
 | [Harbour Landing](http://127.0.0.1:4173/play?map=alder-bay&start=harbour-landing) | Start on the ferry pier. Walk its deck to shore and follow the stone promenade to the fish market. |
 | [Foundry Field](http://127.0.0.1:4173/play?map=alder-bay&start=foundry-field) | Build and test new content on the open grass either side of Common Path. |
+| [Cockle Beach](http://127.0.0.1:4173/play?map=alder-bay&start=cockle-beach) | Start on dry sand facing the harbour. Walk west into the cove until the water reaches your knees. Follow the waterline north or south around the sand banks, or walk east up the beach toward East Orchard. |
 
 ## Build sites
 
@@ -31,11 +32,15 @@ In Backstage select **Foundry Field → Place object here**. Pick a catalog obje
 
 Main Street leads from the hall to Market Bridge. Continue east to East Bank Road, turn north up Pine Steps, then follow High Road west over Ridge Footbridge and up to the lookout. Return via Ridge Road, West End and Mill Bridge to the harbour. Walk the ferry pier out and back, use Quay Bridge to return to Orchard Road, cross Orchard Bridge and follow Orchard Aisle back to Main Street. The centreline circuit is 464.8 m. A continuous desktop keyboard walk completed it in 147.7 seconds of simulation time and returned within 0.1 m of the starting position. [Watch the full town circuit at 4× speed](evidence/alder-bay-circuit.mp4).
 
-The town contains 93 independently editable placements and 44 terrain features. Eight cottages, five stalls, 51 trees and seven beds use catalog assets. Five bridges connect opposite banks. The ferry pier ends over water. Four slopes connect the two uplands to the street network. The buildings and stalls are exterior landmarks. The running activities are walking, conversation and gardening.
+The town contains 93 independently editable placements and 47 terrain features. Eight cottages, five stalls, 51 trees and seven beds use catalog assets. Five bridges connect opposite banks. The ferry pier ends over water. Four slopes connect the two uplands to the street network. The buildings and stalls are exterior landmarks. The running activities are walking, conversation and gardening.
+
+At Cockle Beach, the orchard meadow slopes west into Alder Bay. The walking limit follows the depth contour offshore, and the submerged shelf continues to the harbour channel at 1.2 m below sea level.
+
+![Shoreline checks on the original beach and a depth section through the rebuilt cove](evidence/cockle-beach-survey.png)
 
 ## Verification
 
-Run `npm test` to check all eight starts against the walking network and to exercise independent resident decisions, stale proposals and competition for a bed. `npm run trace -- alder-bay east-orchard` starts near Ellis and prints a resident-tagged trace. `node tests/desktop-acceptance.js` uses a disposable project to check the atlas, a new placement, undo/redo, saved start edits and relaunch.
+Run `npm test` to check all nine starts against the walking network and to exercise independent resident decisions, stale proposals and competition for a bed. `npm run trace -- alder-bay east-orchard` starts near Ellis and prints a resident-tagged trace. `node tests/desktop-acceptance.js` uses a disposable project to check the atlas, a new placement, undo/redo, saved start edits and relaunch.
 
 In the warmed Market Square route, headed Chrome 158 on the Apple M4 recorded 575 frame intervals at a 1280 × 738 drawing buffer and render scale 1. The median was 16.7 ms and the 95th percentile was 17.5 ms. Re-run with `MAP_ID=alder-bay node tests/desktop-profile.js`.
 

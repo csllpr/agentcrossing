@@ -6,6 +6,7 @@ import { copyFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { playerControls } from './player-controls.js';
 import { chromium } from 'playwright-core';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -111,8 +112,7 @@ try {
   } finally {
     await page.keyboard.up('d');
   }
-  await button('Notebook').click();
-  await page.locator('[data-verb="equip"]').filter({ hasText: 'Watering can' }).click();
+  await playerControls(page).act('equip', 'Watering can');
   await save();
   const walk = (await readSlot(first)).snapshot;
   assert.equal(walk.residents[0].mode, 'walking');
@@ -172,14 +172,10 @@ try {
   assert.deepEqual(next.project.characters.find((c) => c.id === 'robin').dialogue, lines);
   assert.deepEqual((await readSlot(first)).project, old.project);
   // Beat the gardener to the square planter using the same tool and target.
-  await button('Notebook').click();
-  await page.locator('[data-verb="equip"]').filter({ hasText: 'Watering can' }).click();
-  await button('Notebook').click();
-  await button('Places').click();
-  await page.locator('[data-destination="square-planter"]').click();
-  await page.waitForFunction(() => window.__playStats.snapshot().playerMode === 'idle');
-  await button('Notebook').click();
-  await page.locator('[data-verb="water"][data-target="square-planter"]').click();
+  await playerControls(page).act('equip', 'Watering can');
+  await playerControls(page).go('square-planter');
+  const interact = await playerControls(page).openPanel('Interact');
+  await interact.locator('[data-verb="water"][data-target="square-planter"]').click();
   await page.waitForFunction(() => window.__playStats.snapshot().playerMode === 'watering');
   if (process.env.WATERING_SCREENSHOT) await page.screenshot({ path: process.env.WATERING_SCREENSHOT });
   await page.waitForFunction(() => window.__playStats.snapshot().wet);
@@ -193,7 +189,7 @@ try {
   await prompt.click();
   const chat = page.locator('.conversation');
   await chat.getByText(lines[0], { exact: true }).waitFor();
-  await chat.getByRole('button').click();
+  await chat.getByRole('button', { name: /Continue/ }).click();
   await chat.getByText(lines[1], { exact: true }).waitFor();
   await save();
   await coldContinue(fourth);
@@ -201,7 +197,7 @@ try {
   await resumedChat.getByText(lines[1], { exact: true }).waitFor();
   await page.keyboard.press('e');
   await resumedChat.getByText(lines[2], { exact: true }).waitFor();
-  await resumedChat.getByRole('button').click();
+  await resumedChat.getByRole('button', { name: /Continue/ }).click();
   await resumedChat.waitFor({ state: 'hidden' });
   assert.deepEqual(errors, []);
   console.log(

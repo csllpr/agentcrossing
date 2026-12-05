@@ -1,4 +1,5 @@
-import { lifeStations, specimenIds, marketProvider } from '../content/living.js';
+import { appearanceModel, validateAppearance } from '../content/appearance.js';
+import { lifeStations, specimenIds, marketProvider, waterAppearance } from '../content/living.js';
 import { POCKET_LIMIT, STACK_LIMIT } from './pockets.js';
 
 const record = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -16,7 +17,7 @@ function check(condition, part) {
 
 // Validate the whole candidate before replacing live state. Owned instance IDs
 // have one home, including ground drops and privately stored furnishings.
-export function validateLivingSnapshot(s, world) {
+export function validateLivingSnapshot(s, world, project) {
   check(s?.version === 1, 'unsupported version');
   check(
     natural(s.next) && positive(s.day) && natural(s.random) && s.random <= 0xffffffff,
@@ -93,6 +94,17 @@ export function validateLivingSnapshot(s, world) {
     const max = s.items[v.definitionId].durability;
     if (max !== undefined && (v.count !== 1 || !natural(v.durability) || v.durability > max)) return false;
     if (max === undefined && v.durability !== undefined) return false;
+    if (v.appearance !== undefined) {
+      const assetId = waterAppearance(world.living.state.items[v.definitionId]);
+      const model = appearanceModel(project.assets.find((a) => a.id === assetId));
+      if (
+        waterAppearance(s.items[v.definitionId]) !== assetId ||
+        max === undefined ||
+        model !== 'can' ||
+        validateAppearance(model, v.appearance).length
+      )
+        return false;
+    }
     ids.add(v.id);
     return true;
   }

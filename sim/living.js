@@ -308,7 +308,7 @@ export function createLiving(world, project) {
     advanceField(ctx, dt);
   }
   function restore(data) {
-    validateLivingSnapshot(data, world);
+    validateLivingSnapshot(data, world, project);
     const migrated = structuredClone(data);
     if (!migrated.merchant) {
       const net = migrated.ledger.reduce((sum, row) => sum + row.coins, 0);

@@ -5,10 +5,12 @@ import { formatTime } from '../sim/day-clock.js';
 import { createDaylight } from './daylight.js';
 import { buildingTime } from './building-clock.js';
 import * as T from 'three';
-import { createModel, animateActor } from './models.js';
+import { actorView, animateActor } from './models.js';
+import { placementViews } from './placement-view.js';
 import { landscape, lighting, rendererFor } from './environment.js';
 import { disposeTree } from './geometry.js';
-import { mountFieldGuide } from './field-guide.js';
+import { mountDebugMenu } from './field-guide.js';
+import { createPlayHud, mountPlayerMenu, setSkyIcon } from './player-menu.js';
 import { residentView, wateringView } from './resident-view.js';
 import { mountTownMap } from './town-map.js';
 import { townHorizon } from './town-horizon.js';
@@ -17,38 +19,11 @@ import { createFirstPerson } from './first-person.js';
 import { createPlayAudio } from './audio.js';
 import { surfaceAt } from '../content/terrain.js';
 
-const stylesheet = document.createElement('link');
-stylesheet.rel = 'stylesheet';
-stylesheet.href = '/client/play.css';
-document.head.append(stylesheet);
-const icon = (path) =>
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-  path +
-  '</svg>';
-const sun = icon(
-  '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M19 5l-1.5 1.5m-11 11L5 19"/>',
-);
-const moon = icon('<path d="M19.8 14.8A8.6 8.6 0 0 1 9.2 4.2 8.5 8.5 0 1 0 19.8 14.8Z"/>');
-const leaf = icon('<path d="M5 19c8 1 13-4 14-14-10 1-15 5-14 14Zm0 1L15 10"/>');
-const restart = icon('<path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/>');
-const traceIcon = icon('<path d="m3 9 4 4-4 4m7 0h9"/>');
-function hud(root, map, name) {
-  const el = document.createElement('div');
-  el.className = 'play-hud';
-  el.innerHTML =
-    '<div class="plaza-sign"><span class="sun">' +
-    sun +
-    '</span><h1></h1></div><div class="hud-actions"><button class="restart">' +
-    restart +
-    'Restart</button><button class="trace">' +
-    traceIcon +
-    'Trace</button></div><div class="activity-card"><span class="resident-icon">' +
-    leaf +
-    '</span><div><strong></strong><div class="activity-value"></div></div></div><div class="world-help"><span><kbd>W A S D</kbd> Move</span><span><kbd>E</kbd> Talk</span><span><kbd>R</kbd> Restart</span></div><button class="speak-prompt" hidden><kbd>E</kbd> Talk</button><section class="conversation" aria-label="Conversation" hidden><strong></strong><p></p><button>Continue <kbd>E</kbd></button></section><pre class="trace-panel" hidden></pre>';
-  el.querySelector('h1').textContent = map.name;
-  for (const node of el.querySelectorAll('strong')) node.textContent = name;
-  root.append(el);
-  return el;
+for (const file of ['play', 'player-menu']) {
+  const stylesheet = document.createElement('link');
+  stylesheet.rel = 'stylesheet';
+  stylesheet.href = '/client/' + file + '.css';
+  document.head.append(stylesheet);
 }
 
 export async function mountPlay(
@@ -56,28 +31,23 @@ export async function mountPlay(
   { project, map, session: world, focusId, startId, onRestart, onStart, persistent, onSaveQuit },
 ) {
   let preferences = readSettings();
-  let townMap, settingsMenu, guide;
+  let townMap, settingsMenu, playerMenu, debugMenu;
   if (persistent) preferences = { ...preferences, timeScale: world.clock.scale };
   const modalOpen = () =>
-    Boolean(townMap?.dialog.open || settingsMenu?.dialog.open || guide?.dialog.open || guide?.saving);
+    Boolean(
+      townMap?.dialog.open ||
+      settingsMenu?.dialog.open ||
+      playerMenu?.dialog.open ||
+      debugMenu?.dialog.open ||
+      playerMenu?.saving,
+    );
   const asset = (id) => project.assets.find((a) => a.id === id);
-  // Share geometry for repeated buildings and trees within this scene. Each
-  // animated model and each bed keeps its own joints and wetness display.
-  const staticModels = new Map();
-  async function placementModel(p) {
-    if (!staticModels.has(p.assetId)) {
-      const first = createModel(asset(p.assetId));
-      staticModels.set(p.assetId, first);
-      return first;
-    }
-    const first = await staticModels.get(p.assetId);
-    return Object.keys(first.userData).length ? createModel(asset(p.assetId)) : first.clone();
-  }
-  const [player, residents, props] = await Promise.all([
-    createModel(asset(map.player.assetId || 'player')),
+  const [avatar, residents, props] = await Promise.all([
+    actorView(asset(map.player.assetId || 'player'), world.player, map.player.appearance),
     Promise.all(world.residents.map((r) => residentView(r, project, world))),
-    Promise.all(world.placements.map(placementModel)),
+    placementViews(world.placements, project.assets),
   ]);
+  const player = avatar.model;
   const scene = new T.Scene(),
     townCamera = new T.OrthographicCamera(-10, 10, 6, -6, 0.1, 180);
   const renderer = rendererFor(root);
@@ -89,7 +59,7 @@ export async function mountPlay(
   canvas.setAttribute('aria-label', 'Playable ' + map.name);
   // Civic additions are rendered from the saved town by townView, including on Continue.
   const baseMap = project.maps.find((record) => record.id === map.id);
-  const updateLandscape = landscape(scene, baseMap, project.assets);
+  const { updateWater, clearMeadow } = landscape(scene, baseMap, project.assets);
   const surface = (p) => surfaceAt(map, p.x, p.z);
   const sunLight = lighting(scene);
   scene.add(sunLight.target);
@@ -97,17 +67,16 @@ export async function mountPlay(
   if (largeMap && map.terrain) scene.fog = new T.Fog('#c6e6e4', 20, 49);
   const fixed = new Map();
   world.placements.forEach((p, i) => {
-    const model = props[i];
+    const model = props[i].root;
     model.position.set(p.x, surface(p).height, p.z);
     model.rotation.y = T.MathUtils.degToRad(p.rotation);
-    model.userData.setWet?.(p.wet);
     scene.add(model);
     fixed.set(p.id, model);
   });
   const playerWater = await wateringView(world.player, player, project, world);
   scene.add(player, playerWater.drops);
   for (const view of residents) scene.add(view.model, view.drops);
-  const livingView = createLivingView(world);
+  const livingView = createLivingView(world, playerWater.looseTool);
   livingView.bindFirstPerson?.(firstPerson.camera);
   scene.add(livingView.group);
   livingView.bindActor(world.player, player);
@@ -119,6 +88,7 @@ export async function mountPlay(
       residents.push(view);
       livingView.bindActor(state, view.model);
       scene.add(view.model, view.drops);
+      horizon.track(view.model, true);
     } else {
       disposeTree(view.model);
       disposeTree(view.drops);
@@ -131,8 +101,8 @@ export async function mountPlay(
     world.residents.find((r) => r.id === focusId);
   const horizon = townHorizon(scene, fixed, [player, ...residents.map((v) => v.model)], map);
   const daylight = createDaylight(scene, sunLight);
-  const updateBuildings = buildingTime(scene);
-  const townView = createTownLifeView(scene, world, { player, residents, fixed });
+  let updateBuildings = buildingTime(scene);
+  const townView = createTownLifeView(scene, world, { player, residents, clearMeadow });
   const forward = new T.Vector3(0, 0, -1);
   // Backstage can ask to inspect a placement on the other side of town.
   // Show that framing first, then resume the preferred lens on movement.
@@ -191,25 +161,16 @@ export async function mountPlay(
   const observer = new ResizeObserver(resize);
   observer.observe(root);
   resize();
-  const ui = hud(root, map, residents[0]?.character.name || ''),
-    q = (s) => ui.querySelector(s);
+  const ui = createPlayHud(root, map);
+  const q = (selector) => ui.querySelector(selector);
   const bubble = q('.speak-prompt'),
     chat = q('.conversation'),
     activity = q('.activity-card'),
-    value = q('.activity-value'),
-    panel = q('.trace-panel');
-  const sign = q('.plaza-sign');
-  const skyIcon = q('.sun');
-  const signText = document.createElement('div');
-  const meta = document.createElement('div');
-  meta.className = 'plaza-meta';
-  const timeLabel = document.createElement('time');
-  timeLabel.title = 'Town time';
-  const locationLabel = document.createElement('small');
-  meta.append(timeLabel);
-  if (map.terrain) meta.append(locationLabel);
-  signText.append(q('.plaza-sign h1'), meta);
-  sign.append(signText);
+    value = q('.activity-value');
+  const skyIcon = q('.sun'),
+    timeLabel = q('.plaza-meta time'),
+    dayLabel = q('.hud-day'),
+    locationLabel = q('.plaza-meta small');
   const areaNames = new Map(map.terrain?.features.map((f) => [f.id, f.name]));
   let inspectingFeature = focus && areaNames.has(focus.id);
   const bed = residents[0]?.bed;
@@ -222,7 +183,6 @@ export async function mountPlay(
     firstPerson.cancelDrag();
   }
   const help = q('.world-help');
-  if (persistent) help.lastElementChild.innerHTML = '<kbd>F</kbd> Notebook';
   const townHelp = help.innerHTML;
   function applyPreferences(next, changedKey) {
     if (changedKey === 'timeOfDay' || changedKey === 'defaults' || (!persistent && changedKey === 'initial'))
@@ -257,6 +217,20 @@ export async function mountPlay(
     largeMap || map.testStarts?.length
       ? mountTownMap(root, ui, project, map, world, onStart, clearInput)
       : null;
+  playerMenu = mountPlayerMenu(root, ui, world, project, {
+    clearInput,
+    onSaveQuit,
+    arrived(target) {
+      const base = world.player.location === 'outdoors' ? surface(target).height : world.player.y;
+      firstPerson.frameTarget(target, base + (target.kind === 'balloon' ? 1.9 : 0.75));
+    },
+  });
+  debugMenu = mountDebugMenu(root, world, project, {
+    clearInput,
+    notify: playerMenu.notify,
+    track: playerMenu.track,
+    onRestart: persistent ? null : onRestart,
+  });
   settingsMenu = mountSettings(root, ui, preferences, {
     onChange: applyPreferences,
     getTimeOfDay: () => world.clock.minutes,
@@ -265,12 +239,8 @@ export async function mountPlay(
       leaveFocusOverview();
     },
     onTestSound: () => audio.preview(),
+    onDebug: debugMenu.show,
   });
-  guide = mountFieldGuide(root, ui, world, project, clearInput, onSaveQuit, (target) => {
-    const base = world.player.location === 'outdoors' ? surface(target).height : world.player.y;
-    firstPerson.frameTarget(target, base + (target.kind === 'balloon' ? 1.9 : 0.75));
-  });
-  if (persistent) q('.restart').hidden = true;
   applyPreferences(preferences, 'initial');
   listen(root, 'pointerdown', (e) => {
     if (e.isTrusted) audio.unlock();
@@ -282,18 +252,27 @@ export async function mountPlay(
   listen(window, 'keydown', (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.isTrusted) audio.unlock();
-    if (settingsMenu.dialog.open || guide.saving) return;
-    if (guide.dialog.open) {
-      if (!e.repeat && e.code === 'KeyF' && !e.target.closest('input,select,textarea')) guide.dialog.close();
-      return;
-    }
-    if (!townMap?.dialog.open && !e.repeat && e.code === 'KeyF') {
-      e.preventDefault();
-      guide.show();
-      return;
-    }
+    if (settingsMenu.dialog.open || playerMenu.saving) return;
     if (townMap?.dialog.open) {
       if (!e.repeat && e.code === 'KeyM') townMap.dialog.close();
+      return;
+    }
+    if (e.target.closest?.('input,select,textarea,[contenteditable="true"]')) return;
+    if (debugMenu.dialog.open) {
+      if (!e.repeat && e.code === 'Backquote') {
+        e.preventDefault();
+        debugMenu.dialog.close();
+      }
+      return;
+    }
+    if (!e.repeat && playerMenu.shortcut(e.code)) {
+      e.preventDefault();
+      return;
+    }
+    if (playerMenu.dialog.open) return;
+    if (!e.repeat && e.code === 'Backquote') {
+      e.preventDefault();
+      debugMenu.show();
       return;
     }
     if (!e.repeat && e.code === 'KeyM' && townMap) {
@@ -312,7 +291,7 @@ export async function mountPlay(
     if (e.repeat) return;
     if (e.code === 'KeyX') {
       e.preventDefault();
-      guide.useNearby();
+      playerMenu.useNearby();
       return;
     }
     if (e.code === 'KeyE' || (e.code === 'Space' && !e.target.closest?.('button,a'))) {
@@ -335,18 +314,14 @@ export async function mountPlay(
     clearInput();
     lastTime = undefined;
   });
-  listen(q('.restart'), 'click', onRestart);
-  listen(q('.trace'), 'click', () => {
-    panel.hidden = !panel.hidden;
-    panel.dataset.last = '';
-  });
   listen(bubble, 'click', speak);
-  listen(chat.querySelector('button'), 'click', () => {
+  listen(q('.chat-continue'), 'click', () => {
     world.advanceDialogue();
     canvas.focus({ preventScroll: true });
   });
   const ray = new T.Raycaster();
   listen(canvas, 'click', (e) => {
+    if (modalOpen()) return;
     canvas.focus({ preventScroll: true });
     if (firstPerson.consumeDragClick() || !world.canTalk()) return;
     const rect = canvas.getBoundingClientRect();
@@ -445,29 +420,25 @@ export async function mountPlay(
     if (timeLabel.textContent !== townTime) {
       timeLabel.textContent = timeLabel.dateTime = townTime;
       const isNight = world.clock.minutes < 360 || world.clock.minutes >= 1080;
-      if (isNight !== skyIcon.classList.contains('moon')) {
-        skyIcon.classList.toggle('moon', isNight);
-        skyIcon.innerHTML = isNight ? moon : sun;
-      }
+      setSkyIcon(skyIcon, isNight);
     }
+    const day = 'Day ' + world.day;
+    if (dayLabel.textContent !== day) dayLabel.textContent = day;
     audio.update(world, dt);
+    avatar.updateAppearance();
     const standing = surface(world.player);
     orient(player, world.player, world.player.y);
-    updateLandscape?.(world.time);
-    if (map.terrain) {
-      if (world.player.moving) inspectingFeature = false;
-      const showFocus = inspectingFeature && camera === townCamera;
-      const name = world.player.location?.startsWith('room:')
-        ? 'Cottage interior'
-        : world.player.location === 'shell-cay'
-          ? 'Shell Cay'
-          : showFocus
-            ? focus.name
-            : areaNames.get(standing.featureId) || 'Island grassland';
-      const elevation = showFocus ? startTarget.y - aimHeight : world.player.y;
-      const label = name + ' · ' + elevation.toFixed(1) + ' m';
-      if (locationLabel.textContent !== label) locationLabel.textContent = label;
-    }
+    const wading = world.player.location === 'outdoors' && standing.kind === 'shallows';
+    updateWater?.(world.time, wading && world.player.moving ? world.player : null);
+    if (world.player.moving) inspectingFeature = false;
+    const location = world.player.location?.startsWith('room:')
+      ? 'Cottage interior'
+      : world.player.location === 'shell-cay'
+        ? 'Shell Cay'
+        : inspectingFeature && camera === townCamera
+          ? focus.name
+          : areaNames.get(standing.featureId) || (map.terrain ? 'Island grassland' : '');
+    if (locationLabel.textContent !== location) locationLabel.textContent = location;
     animateActor(
       player,
       world.player.moving ? 'walking' : world.player.mode,
@@ -475,9 +446,18 @@ export async function mountPlay(
       world.player.progress,
     );
     playerWater.update();
-    guide.update();
-    for (const bed of world.placements)
-      if (typeof bed.wet === 'boolean') fixed.get(bed.id)?.userData.setWet?.(bed.wet);
+    playerMenu.update();
+    debugMenu.update();
+    let replaced = false;
+    for (const [i, prop] of props.entries()) {
+      if (prop.update()) {
+        horizon.track(prop.root, false);
+        replaced = true;
+      }
+      const wet = world.placements[i].wet;
+      if (typeof wet === 'boolean') prop.setWet(wet);
+    }
+    if (replaced) updateBuildings = buildingTime(scene);
     const candidate = world.talkCandidate();
     let nearest,
       nearestDistance = Infinity;
@@ -492,6 +472,7 @@ export async function mountPlay(
     }
     const active = world.conversationResident || candidate;
     const speaker = (active && residents.find((v) => v.state === active)) || nearest;
+    ui.classList.toggle('in-conversation', Boolean(world.conversationResident));
     if (speaker) {
       const { state, bed, character } = speaker;
       const mode = state.mode,
@@ -568,26 +549,6 @@ export async function mountPlay(
       bubble.style.left = (tagPos.x * 0.5 + 0.5) * width + 'px';
       bubble.style.top = (-tagPos.y * 0.5 + 0.5) * height + 'px';
     }
-    if (!panel.hidden) {
-      const tail = world.trace.at(-1),
-        id = tail?.kind + ':' + tail?.time + ':' + world.trace.length;
-      if (panel.dataset.last !== id) {
-        panel.dataset.last = id;
-        panel.textContent = world.trace
-          .map(
-            (row) =>
-              row.time.toFixed(2) +
-              's ' +
-              row.kind +
-              '  ' +
-              JSON.stringify(
-                Object.fromEntries(Object.entries(row).filter(([k]) => k !== 'kind' && k !== 'time')),
-              ),
-          )
-          .join('\n');
-        panel.scrollTop = panel.scrollHeight;
-      }
-    }
     livingView.update(camera === firstPerson.camera);
     updateMarket();
     townView.update();
@@ -603,7 +564,8 @@ export async function mountPlay(
     observer.disconnect();
     firstPerson.dispose();
     audio.dispose();
-    guide.dispose();
+    playerMenu.dispose();
+    debugMenu.dispose();
     settingsMenu.dispose();
     daylight.dispose();
     horizon?.dispose();

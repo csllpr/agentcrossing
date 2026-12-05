@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { dressPlank } from './bridge-planks.js';
 import { rowanModel } from './rowan.js';
 import { Clay, disposeTree, group, random } from './geometry.js';
 import { surfaceAt } from '../content/terrain.js';
@@ -300,13 +301,12 @@ function bridgeModel(b, f) {
   const at = (s, y, v) => (horizontal ? [s, y, v] : [v, y, s]);
   const size = (l, h, w) => (horizontal ? [l, h, w] : [w, h, l]);
   const n = Math.ceil(len / 0.26);
-  for (let i = 0; i < n; i++)
-    b.box(
-      at(-len / 2 + ((i + 0.5) * len) / n, 0.044, 0),
-      size(len / n - 0.015, 0.085, span),
-      i % 2 ? '#c4a07b' : '#b78f69',
-      0.035,
-    );
+  const pitch = len / n, rng = random(2703);
+  for (let i = 0; i < n; i++) {
+    const along = -len / 2 + (i + 0.5) * pitch;
+    b.box(at(along, 0.044, 0), size(pitch - 0.015, 0.085, span), i % 2 ? '#c4a07b' : '#b78f69', 0.035);
+    dressPlank(b, at, along, 0.0865, pitch, span, horizontal, rng);
+  }
   for (const side of [-1, 1]) {
     for (const d of [-len / 2, 0, len / 2])
       b.box(at(d, 0.37, (side * span) / 2), size(0.11, 0.75, 0.11), wood, 0.05);
@@ -316,7 +316,7 @@ function bridgeModel(b, f) {
 
 // Draw from the same fixtures that supply ranges, collision and ownership.
 // Outdoor meshes keep their previous visibility through each interior visit.
-export function createTownLifeView(scene, world, { player, residents }) {
+export function createTownLifeView(scene, world, { player, residents, clearMeadow }) {
   const root = group(scene);
   if (!world.town) return { update() {} };
   let version = -1,
@@ -362,15 +362,18 @@ export function createTownLifeView(scene, world, { player, residents }) {
     }
     if (location === 'shell-cay') cayShell(b);
     b.finish(root);
+    const fixtures = world.town.targets(world.player);
     if (location === 'outdoors') {
-      for (const f of s.changes.filter((f) => f.kind === 'bridge')) {
+      const bridges = s.changes.filter((f) => f.kind === 'bridge');
+      clearMeadow([...fixtures, ...world.living.state.sites, ...bridges]);
+      for (const f of bridges) {
         const structure = new Clay(),
           g = group(root, [f.x, world.map.terrain.baseHeight, f.z]);
         bridgeModel(structure, f);
         structure.finish(g);
       }
     }
-    for (const f of world.town.targets(world.player)) {
+    for (const f of fixtures) {
       if (f.existing) continue;
       // The editable pond and cliff overlay their original ground patch.
       const y =

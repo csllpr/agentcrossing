@@ -1,6 +1,7 @@
 import { dialogueLines } from '../content/dialogue.js';
 import { createLiving } from './living.js';
 import { createTown } from './town.js';
+import { createCustomization } from './customization.js';
 import { validateSnapshot } from './world-snapshot.js';
 import { createDayClock, DAY_MINUTES } from './day-clock.js';
 import { BODY_RADIUS, createNavigation, distance, heading, TALK_RANGE, WATER_RANGE } from './spatial.js';
@@ -123,6 +124,7 @@ export function createWorld(project, mapId, startId) {
   world.clock = createDayClock(() => world.time);
   world.living = createLiving(world, project);
   world.town = createTown(world, project);
+  world.customization = createCustomization(world, project, source);
   refreshNavigation();
 
   function settleResident(spawn) {
@@ -147,7 +149,7 @@ export function createWorld(project, mapId, startId) {
     return r;
   }
   function providers() {
-    return [world.living, world.town].filter(Boolean);
+    return [world.customization, world.living, world.town].filter(Boolean);
   }
   function navigation(actor) {
     return world.town?.navigation(actor) ?? nav;
@@ -575,7 +577,7 @@ export function createWorld(project, mapId, startId) {
   }
   function restore(data) {
     if (active || restored) throw new Error('Restore requires a fresh world');
-    validateSnapshot(data, world);
+    validateSnapshot(data, world, project);
     world.time = data.time;
     world.day = data.day ?? 1;
     calendarMinute = data.calendarMinute ?? data.clock.minutes;

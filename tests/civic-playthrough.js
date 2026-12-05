@@ -1,5 +1,5 @@
 // Exercise the constructed route with actual browser movement and use each new
-// facility through its public notebook controls.
+// facility through the player controls.
 import assert from 'node:assert/strict';
 
 export async function playCivic({
@@ -7,8 +7,6 @@ export async function playCivic({
   name,
   page,
   button,
-  notebook,
-  guide,
   go,
   act,
   save,

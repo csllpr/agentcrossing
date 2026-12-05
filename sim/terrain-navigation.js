@@ -1,8 +1,8 @@
-import { featureBounds, openWaterBoxes, surfaceAt } from '../content/terrain.js';
+import { deepWaterBoxes, featureBounds, openWaterBoxes, surfaceAt } from '../content/terrain.js';
 
 export function terrainNavigation(map, clearance) {
   const features = map.terrain?.features || [];
-  const waterBoxes = openWaterBoxes(features);
+  const waterBoxes = [...openWaterBoxes(features), ...deepWaterBoxes(map)];
   const relief = features.filter((f) => f.kind === 'height' || f.kind === 'slope');
   const cuts = { x: new Set(), z: new Set() };
   for (const f of [...relief, ...features.filter((f) => f.kind === 'bridge')]) {

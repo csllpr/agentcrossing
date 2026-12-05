@@ -1,10 +1,11 @@
 import { addClockHands, finishWindows } from './building-clock.js';
 import * as T from 'three';
+import { appearanceColor } from '../content/appearance.js';
 import { Clay, group } from './geometry.js';
 
 // A hipped roof with its ridge running east–west. The same construction
 // makes the low hall roof and the much steeper cap over its clock.
-function hipRoof(clay, centre, width, depth, rise, ridge, colour) {
+export function hipRoof(clay, centre, width, depth, rise, ridge, colour) {
   const x = width / 2,
     z = depth / 2,
     r = ridge / 2;
@@ -135,9 +136,10 @@ export function townHall(r) {
   return root;
 }
 
-export function marketStall(r) {
+export function marketStall(r, look = {}) {
   const root = group(),
     b = new Clay();
+  const stripe = appearanceColor(look.dyeColor) || r.stripe;
   for (const x of [-1.32, 1.32])
     for (const z of [-0.78, 0.78]) {
       const postHeight = z > 0 ? 1.94 : 2.16;
@@ -152,7 +154,7 @@ export function marketStall(r) {
   b.box([0, 1.91, 0.83], [2.81, 0.12, 0.12], r.wood);
   for (let i = 0; i < 7; i++) {
     const x = (i - 3) * 0.43,
-      c = i % 2 ? r.canvas : r.stripe;
+      c = i % 2 ? r.canvas : stripe;
     b.box([x, 2.11, 0], [0.432, 0.086, 2.07], c, 0.023, [0.158, 0, 0]);
     b.box([x, 1.86, 1.0], [0.432, 0.23, 0.092], c, 0.035);
     b.ball([x, 1.75, 1.0], [0.216, 0.087, 0.048], c, [], 12);
@@ -175,9 +177,12 @@ export function marketStall(r) {
   return root;
 }
 
-export function parkBench(r) {
+export function parkBench(r, look = {}) {
   const root = group(),
     b = new Clay();
+  const dye = appearanceColor(look.dyeColor);
+  const wood = dye || r.wood;
+  const woodShade = dye ? new T.Color(dye).multiplyScalar(0.78) : r.woodShade;
   for (const x of [-0.665, 0.665]) {
     b.stick([x, 0.03, 0.31], [x, 0.48, 0.22], 0.054, r.iron, 0.052);
     b.stick([x, 0.03, -0.31], [x, 1.05, -0.35], 0.055, r.iron, 0.043);
@@ -195,11 +200,11 @@ export function parkBench(r) {
     );
   }
   for (let i = 0; i < 4; i++)
-    b.box([0, 0.44, -0.19 + i * 0.132], [1.78, 0.105, 0.118], i % 2 ? r.wood : r.woodShade, 0.035);
+    b.box([0, 0.44, -0.19 + i * 0.132], [1.78, 0.105, 0.118], i % 2 ? wood : woodShade, 0.035);
   for (let i = 0; i < 3; i++) {
     const y = 0.63 + i * 0.172,
       z = -0.295 - i * 0.018;
-    b.box([0, y, z], [1.8, 0.145, 0.075], i === 1 ? r.wood : r.woodShade, 0.055, [-0.11, 0, 0]);
+    b.box([0, y, z], [1.8, 0.145, 0.075], i === 1 ? wood : woodShade, 0.055, [-0.11, 0, 0]);
     for (const x of [-0.665, 0.665]) b.ball([x, y, z + 0.045], [0.023, 0.024, 0.013], r.rivet, [], 8);
   }
   b.finish(root);
@@ -292,9 +297,11 @@ export function pineTree(r) {
   return root;
 }
 
-export function waypost(r) {
+export function waypost(r, look = {}) {
   const root = group(),
     b = new Clay();
+  const dye = appearanceColor(look.dyeColor);
+  const boards = dye ? [dye, new T.Color(dye).lerp(new T.Color('white'), 0.22)] : r.boards;
   b.cylinder([0, 0.75, 0], 0.096, 0.13, 1.5, r.wood, 9);
   b.cylinder([0, 0.16, 0], 0.145, 0.16, 0.32, '#9d9b87', 9);
   b.ball([0, 1.55, 0], [0.112, 0.11, 0.112], r.wood, [], 9);
@@ -310,7 +317,7 @@ export function waypost(r) {
     const board = new T.ExtrudeGeometry(outline, { depth: 0.083, bevelEnabled: false });
     b.piece(
       board,
-      r.boards[i],
+      boards[i],
       [dir * 0.09, y, dir > 0 ? 0.1 : 0.17],
       [1, 1, 1],
       [0, dir > 0 ? 0 : Math.PI, 0],

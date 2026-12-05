@@ -30,6 +30,7 @@ export function newFeature(map, id, kind, centre) {
       feature.x = terrace.x;
       feature.z = terrace.z + (terrace.depth + feature.depth) / 2;
       feature.rise = terrace.rise;
+      if (terrace.rise < 0) feature.uphill = 'south';
     }
   }
   if (kind === 'bridge') {
@@ -55,7 +56,7 @@ export function featureMeasure(f, terrain) {
   if (f.kind === 'height') return metres(terrain.baseHeight + f.rise) + ' elevation';
   if (f.kind === 'slope') {
     const run = ['east', 'west'].includes(f.uphill) ? f.width : f.depth;
-    return run > 0 ? Math.round((f.rise / run) * 100) + '% grade · ' + f.uphill : '';
+    return run > 0 ? Math.round((Math.abs(f.rise) / run) * 100) + '% grade · ' + f.uphill : '';
   }
   if (f.kind === 'river') return metres(terrain.seaLevel) + ' water level';
   if (f.kind === 'bridge') return metres(Math.max(f.width, f.depth)) + ' span';

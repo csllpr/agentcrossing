@@ -1,6 +1,8 @@
 # Baseline playable game
 
-**Release status · 4 December 2026.** All five milestones are implemented. From Games, start in Alder Bay or Garden Plaza, equip a tool in the notebook, and walk to a fixture using Places. Save & Quit records the active game. Continue returns to the last saved town and Load opens an earlier slot.
+**Release status · 4 December 2026.** All five baseline milestones are implemented. From Games, start a town in Alder Bay or Garden Plaza. Save & Quit records the active game. Continue returns to the last saved town and Load opens an earlier slot.
+
+The next milestone gives players a dock for everyday activities. A first outing uses Pockets to equip a tool, Places to walk to a fixture, Interact to do the work and Journal to check the result of a trade. The former Notebook serves as the Debug menu for inspecting actors and simulation events. [Play controls and first outing](../README.md#play-a-saved-town)
 
 | Milestone | Delivered | Reproducible evidence |
 | --- | --- | --- |

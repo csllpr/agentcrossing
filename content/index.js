@@ -1,4 +1,5 @@
 import { validLines } from './dialogue.js';
+import { appearanceFields, appearanceModel, validateAppearance, validateAppearanceRecipe } from './appearance.js';
 import { lifeStations, validateLifeKit } from './living.js';
 import { townSites, validateTownSites } from './town-kit.js';
 import { validateTemplates } from './templates.js';
@@ -37,8 +38,11 @@ export function validateProject(project) {
   if (project?.defaultMapId !== undefined && !maps.some((m) => m.id === project.defaultMapId))
     report('project', 'Unknown default map ' + project.defaultMapId + '.');
   if (!maps.length) report('maps', 'At least one map is required.');
-  const knownAssets = new Set(assets.map((a) => a.id));
-  const knownCharacters = new Set(characters.map((c) => c.id));
+  const assetById = new Map(assets.map((asset) => [asset.id, asset]));
+  function appearance(owner, asset, value) {
+    for (const issue of validateAppearance(appearanceModel(asset), value)) report(owner, issue);
+  }
+  const characterById = new Map(characters.map((c) => [c.id, c]));
   function reference(owner, field, id, known) {
     if (!known.has(id)) report(owner, field + ' references missing ID ' + String(id) + '.');
   }
@@ -46,6 +50,13 @@ export function validateProject(project) {
     if (!nonEmpty(record.name)) report(record.id, 'Display name is required.');
   }
   for (const asset of assets) {
+    if (asset.appearanceModel !== undefined && !appearanceFields(asset.appearanceModel).length)
+      report(asset.id, 'Unknown modular appearance model.');
+    if (asset.recipe !== undefined) {
+      const issue = validateAppearanceRecipe(asset, asset.recipe);
+      if (issue) report(asset.id, issue);
+    }
+    appearance(asset.id, asset, asset.appearance);
     if (asset.type !== 'model') report(asset.id, 'Expected asset type model.');
     if (!/^content\/models\/[\w.-]+\.json$/.test(asset.source))
       report(asset.id, 'Expected a project model JSON source path.');
@@ -54,7 +65,8 @@ export function validateProject(project) {
       report(asset.id, 'Footprint needs positive width and depth in metres.');
   }
   for (const c of characters) {
-    reference(c.id, 'appearanceAssetId', c.appearanceAssetId, knownAssets);
+    reference(c.id, 'appearanceAssetId', c.appearanceAssetId, assetById);
+    appearance(c.id, assetById.get(c.appearanceAssetId), c.appearance);
     if (c.dialogue !== undefined && !validLines(c.dialogue)) report(c.id, 'Dialogue needs a list of nonempty lines.');
     if (typeof c.description !== 'string') report(c.id, 'Description must be text.');
     if (!controllerIds.includes(c.controllerId)) report(c.id, 'Unknown controller ' + c.controllerId + '.');
@@ -93,18 +105,22 @@ export function validateProject(project) {
         report(owner, 'Position is outside ' + m.name + '.');
     }
     transform(m.id + '.player', m.player);
-    reference(m.id, 'player.assetId', m.player?.assetId, knownAssets);
+    reference(m.id, 'player.assetId', m.player?.assetId, assetById);
+    appearance(m.id + '/player', assetById.get(m.player?.assetId), m.player?.appearance);
     for (const p of placements) {
       transform(m.id + '/' + p.id, p);
-      reference(p.id, 'assetId', p.assetId, knownAssets);
+      reference(p.id, 'assetId', p.assetId, assetById);
+      appearance(m.id + '/' + p.id, assetById.get(p.assetId), p.appearance);
       if (p.assetId === 'flower-bed' || 'wet' in p) {
         if (typeof p.wet !== 'boolean') report(p.id, 'Initial wetness must be true or false.');
       }
     }
     for (const s of spawns) {
       transform(m.id + '/' + s.id, s);
-      reference(s.id, 'characterId', s.characterId, knownCharacters);
-      if (s.toolAssetId != null) reference(s.id, 'toolAssetId', s.toolAssetId, knownAssets);
+      reference(s.id, 'characterId', s.characterId, characterById);
+      const character = characterById.get(s.characterId);
+      appearance(m.id + '/' + s.id, assetById.get(character?.appearanceAssetId), s.appearance);
+      if (s.toolAssetId != null) reference(s.id, 'toolAssetId', s.toolAssetId, assetById);
       const assignment = s.assignment ?? (s.targetId ? { type: 'water', targetId: s.targetId } : null);
       if (assignment) {
         const target = placements.find((p) => p.id === assignment.targetId);

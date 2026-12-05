@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { worldTemplates } from '../content/templates.js';
 import { slotStore } from '../content/slots.js';
 import { failure } from '../content/atomic-document.js';
+import { validateAppearanceRecipe } from '../content/appearance.js';
 import { createWorld, restoreWorld } from '../sim/world.js';
 
 export function gameApi(store, projectFile, root) {
@@ -26,6 +27,8 @@ export function gameApi(store, projectFile, root) {
     await Promise.all(
       project.assets.map(async (a) => {
         a.recipe = JSON.parse(await readFile(resolve(root, a.source), 'utf8'));
+        const issue = validateAppearanceRecipe(a, a.recipe);
+        if (issue) throw failure(422, a.name + ': ' + issue);
       }),
     );
     if (template.starterKit)

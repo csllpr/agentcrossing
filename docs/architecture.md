@@ -30,21 +30,41 @@ The version-1 document is `content/data/project.json`. Maps, characters and asse
 
 A disposable playtest fetches the saved project. `createWorld(project, mapId)` clones the map, retaining its stable references and copying initial wetness into the new instance. Backstage launches and named starts use this path. Persistent games load their own copies of the starting records. Asset usage lists are computed from links in the current project.
 
+## Modular appearance
+
+`content/appearance.js` defines each model family's slots and allowed option IDs. The renderer reads the actual recipe's `model`. Assets with custom source filenames can declare a matching `appearanceModel` for authoring and simulation. The host checks that declaration against the source recipe before saving. The original model paths also work in version-1 projects that predate customization.
+
+An optional `appearance` object sets individual slots. An asset supplies defaults, a character can override them, and a map's player, resident spawn or placed object can override them again. For example, two placements of the same cottage can use different roof colors while both inherit its window boxes. A color of `original` uses the recipe's material palette. In Play, **Restore original look** instead restores the selections authored for that particular subject.
+
+| Model family | Independent choices |
+| --- | --- |
+| Villager and tabby | Skin or fur, hair or markings, headwear, top and garment colors. The actor rig carries equipped tools and accessories through changes. |
+| Cottage | Cottage, timber-frame or coastal construction, window boxes or shutters, wall and roof colors. Every style uses the same footprint and doorway. |
+| Ordinary props | Bench slats, awning stripes, waypost boards and can enamel each accept dye. Hardware and trim keep their recipe colors. |
+
+`sim/customization.js` offers one `set-appearance` action per editable subject. It checks the actor, ownership, proximity and every option before applying the patch. The snapshot carries the resulting selection on the actor, placement or owned item stack. Play, the wardrobe preview and Backstage build the same Three.js geometry. Repeated static placements share geometry for a given variation. [Model study](evidence/modular-assets.png)
+
 ## Terrain, water and crossings
 
 In a version-1 map, optional `terrain` holds `baseHeight`, `seaLevel` and an array of named features. Each feature has an ID, kind, centre X/Z, width and depth in metres. Ocean surrounds the rectangular island. A flat map without this record continues to use the original meadow and cottage paths.
 
 | Kind | Surface rule |
 | --- | --- |
-| Height | A level terrace at base plus rise. The highest landform supplies the ground where relief features overlap. |
-| Slope | A linear rise across its footprint in the chosen cardinal direction. Meeting a terrace at its height gives a continuous route to the top. |
+| Height | A level terrace at base plus its signed height offset. The highest landform supplies the ground where relief features overlap. |
+| Slope | A linear incline between base height and the offset elevation, rising in the chosen cardinal direction. Meeting a terrace at its height gives a continuous route to the top. |
 | River | Open water at sea level cuts through land and roads. |
 | Road | An axis-aligned strip of dirt or stone paving follows the elevation beneath it. Cottage paths connect to the nearest lane. |
 | Bridge | The footprint replaces water with a level deck at base height. Its longer dimension determines the direction of the planks and rails. |
 
-`content/terrain.js` owns surface queries and validation. `sim/terrain-navigation.js` subtracts bridge decks from river obstacles, checks grade and height discontinuities along travel segments and supplies candidate waypoints at ramps and crossings. `sim/spatial.js` uses these in both player collision and resident routing. Actor Y is sampled from the surface. Watering and conversation also check terrain connectivity.
+`content/terrain.js` owns surface queries and validation. Submerged relief returns its seabed elevation and a surface of `shallows` up to 0.45 m deep or `deep-water` beyond it. Horizontal sections through the resolved relief give the wading limit for navigation and the water bands on the overhead maps. Channels cut the ground and bridges supply a deck. Backstage uses those sections to locate wading ground covered by a channel or cut off by the map perimeter.
 
-`client/island.js` draws ground patches bounded by feature edges, exposed banks, shorelines, water and bridge decks. `backstage/terrain.js` supplies new records, measurements and overhead map symbols. Both clients read the same map. Backstage edit history and project saves include the entire terrain record.
+`sim/terrain-navigation.js` supplies the river and deep-water obstacles, checks grade and height discontinuities along travel segments and supplies candidate waypoints at ramps and crossings. `sim/spatial.js` uses these in both player collision and resident routing. Actor Y is sampled from the surface. Watering and conversation also check terrain connectivity.
+
+`client/terrain-contours.js` resolves the exposed land edges after adjoining rivers and terraces meet. Play uses the resulting contours for the ground mesh, cliff faces, shoreline wash, water colour and bank plantings. Bridge landings and ramp joins follow their authored coordinates. `backstage/terrain.js` supplies new records, measurements and overhead map symbols. Both clients read the same map. Backstage edit history and project saves include the entire terrain record.
+
+Play keeps broad meadow colour, bank washes and footprint shading in a map-sized texture. A separate mask selects turf, gravel or paving from a mipmapped four-metre detail tile. Both cameras use the same ground coordinates, including on legacy flat maps. Meadow grass, clover, daisies and stones share four instanced batches. Their seeded positions respect paths, shaped banks and placement footprints. Outdoor edits hide covered plants and restore them when the footprint clears.
+
+[Terrain geometry study at Pine Bluff, Alder River, Cockle Flats and Garden Plaza](evidence/terrain-edges.jpg)
 
 ## One action, end to end
 
@@ -70,7 +90,7 @@ Each authored spawn creates a runtime resident and one controller. A resident ha
 
 ## Town playtests
 
-Each record in `map.testStarts` has a stable ID, display name, X/Z and heading. `/play?map=<mapId>&start=<startId>` constructs a fresh saved world and sets the runtime player pose. Restart preserves that URL. Save validation checks bounds, local ID uniqueness, dry land or deck clearance and obstruction by rotated props. The navigation system checks clearance again at launch. The authored default player pose stays on disk.
+Each record in `map.testStarts` has a stable ID, display name, X/Z and heading. `/play?map=<mapId>&start=<startId>` constructs a fresh saved world and sets the runtime player pose. Restart preserves that URL. Save validation checks bounds, local ID uniqueness, clearance from open water and obstruction by rotated props. The navigation system checks clearance again at launch. The authored default player pose stays on disk.
 
 `client/town-map.js` builds the pauseable atlas from the saved placements, terrain, current resident poses and start points. Play and Backstage use `client/overhead-models.js` for the same overhead symbols. Repeated static scene props share geometry within a Play instance. Models with mutable wetness or actor joints get separate instances.
 
@@ -94,6 +114,8 @@ The world owns a day clock in `sim/day-clock.js`. It derives local minutes since
 
 The Games library uses `GET/POST /api/slots` and `GET/PUT /api/slots/<id>`. The host resolves the authored template and arrival, retains its source project revision, embeds model recipes and creates an independent world. Slot updates accept a snapshot and the last loaded revision. The host restores the proposed snapshot against the frozen project before writing. Each slot has its own checksum, lock, flushed staging file and atomic rename. An unreadable slot appears separately in the library. [Host composition](../app/game-api.js) · [Slot storage](../content/slots.js)
 
-The notebook and resident runner discover actions for a specific actor and submit the full offered record. Extra fields distinguish an item instance, recipe, buyer or target. The world validates location, range and eligibility at execution. Gardening has a timed claim on the bed. Commerce, ownership changes, donations and civic transactions commit transfers and their outcome together. Invitations give controllers a fresh bounded decision opportunity. Manual movement and player auto-walk use the same clearance and route rules as resident routes. [World](../sim/world.js) · [Resident contract](../residents/index.js)
+The Play dock opens Interact, Pockets, Places and Journal. Interact and Pockets read the actions the world offers at the player's location. Places sends a walk request for the selected destination. Journal reads the player's collection and social records, orders and receipts. The Debug menu retains the Notebook’s actor selector and exposes the world trace. [Activities and destinations](../client/player-activities.js) · [Pockets and journal](../client/player-pocketbook.js) · [Debug menu](../client/field-guide.js)
+
+The player interface, Debug menu and resident runner submit the full offered action record. Extra fields distinguish an item instance, recipe, buyer or target. The world validates location, range and eligibility at execution. Gardening has a timed claim on the bed. Commerce, ownership changes, donations and civic transactions commit transfers and their outcome together. Invitations give controllers a fresh bounded decision opportunity. Manual movement and player auto-walk use the same clearance and route rules as resident routes. [World](../sim/world.js) · [Resident contract](../residents/index.js)
 
 `world.snapshot()` records the completed tick. `restoreWorld(project, snapshot)` restores claims, routes, actor locations and the clock. The application attaches fresh controllers to the restored residents. The living subsystem owns definitions, owned instances, finite resources, growth, catches, the merchant ledger and social records. The town subsystem owns room contents, seating, outfits, public works, travel and recruitment. Navigation is rebuilt from the map and current fixtures. Renderers derive their geometry from logical state. The played calendar advances independently of lighting-test scrubs. [Living activities](../sim/living.js) · [Town activities](../sim/town.js) · [Snapshot validation](../sim/world-snapshot.js)

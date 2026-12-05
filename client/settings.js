@@ -73,7 +73,12 @@ function saveSettings(values) {
 const gear =
   '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m10 3-.6 2.2-1.5.9-2.3-.6-2 3.4 1.7 1.6v2.1l-1.7 1.6 2 3.5 2.3-.6 1.5.9.6 2.2h4l.6-2.2 1.5-.9 2.3.6 2-3.5-1.7-1.6v-2.1L20.4 9l-2-3.5-2.3.6-1.5-.9L14 3z"/><circle cx="12" cy="11.6" r="3"/></svg>';
 
-export function mountSettings(root, ui, initial, { onChange, onOpen, onClose, onTestSound, getTimeOfDay }) {
+export function mountSettings(
+  root,
+  ui,
+  initial,
+  { onChange, onOpen, onClose, onTestSound, getTimeOfDay, onDebug },
+) {
   if (!document.querySelector('link[data-play-settings]')) {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
@@ -150,6 +155,7 @@ export function mountSettings(root, ui, initial, { onChange, onOpen, onClose, on
         </div>
         <button type="button" class="settings-test">Test sound</button>
       </fieldset>
+      <button type="button" class="settings-debug" aria-haspopup="dialog">Debug menu</button>
       <p role="status" class="settings-storage" hidden>Your browser could only save these settings for this session.</p>
     </div>
     <footer><button type="button" class="settings-restore">Restore defaults</button><button type="button" class="settings-done">Done</button></footer>`;
@@ -213,6 +219,10 @@ export function mountSettings(root, ui, initial, { onChange, onOpen, onClose, on
   for (const radio of radios) radio.onchange = () => apply({ ...values, view: radio.value }, 'view');
   scale.onchange = () => apply({ ...values, renderScale: Number(scale.value) }, 'renderScale');
   shadows.onchange = () => apply({ ...values, shadows: shadows.checked }, 'shadows');
+  get('.settings-debug').onclick = () => {
+    dialog.close();
+    onDebug();
+  };
   get('.settings-test').onclick = () => onTestSound?.();
   get('.settings-restore').onclick = () => apply(DEFAULTS, 'defaults');
   get('.settings-close').onclick = get('.settings-done').onclick = () => dialog.close();

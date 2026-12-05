@@ -1,0 +1,195 @@
+import * as T from 'three';
+import { random } from './geometry.js';
+import { sampleBeaches } from './beach.js';
+import { featureBounds, MAX_WADING_DEPTH, reachesWater } from '../content/terrain.js';
+
+// Bake distances to exposed banks only. A river assembled from several records
+// then has a single continuous bed, including through a bend or an estuary.
+export function bakeWaterField(map, edges) {
+  const reach = 4.6;
+  const spanX = map.width + 32, spanZ = map.depth + 32;
+  const width = Math.min(768, Math.ceil(spanX * 4.5));
+  const height = Math.min(768, Math.ceil(spanZ * 4.5));
+  const dx = spanX / width, dz = spanZ / height;
+  const distances = new Float32Array(width * height).fill(reach * reach);
+  for (const { kind, a, b } of edges) {
+    if (kind === 'cliff') continue;
+    const minX = Math.max(0, Math.floor((Math.min(a.x, b.x) - reach + spanX / 2) / dx));
+    const maxX = Math.min(width - 1, Math.ceil((Math.max(a.x, b.x) + reach + spanX / 2) / dx));
+    const minZ = Math.max(0, Math.floor((Math.min(a.z, b.z) - reach + spanZ / 2) / dz));
+    const maxZ = Math.min(height - 1, Math.ceil((Math.max(a.z, b.z) + reach + spanZ / 2) / dz));
+    const tx = b.x - a.x, tz = b.z - a.z, squaredLength = tx * tx + tz * tz;
+    if (!squaredLength) continue;
+    for (let row = minZ; row <= maxZ; row++) {
+      const z = (row + 0.5) * dz - spanZ / 2 - a.z;
+      for (let col = minX; col <= maxX; col++) {
+        const x = (col + 0.5) * dx - spanX / 2 - a.x;
+        const t = T.MathUtils.clamp((x * tx + z * tz) / squaredLength, 0, 1);
+        const distance2 = (x - t * tx) ** 2 + (z - t * tz) ** 2;
+        const i = row * width + col;
+        if (distance2 < distances[i]) distances[i] = distance2;
+      }
+    }
+  }
+
+  const pixels = new Uint8Array(width * height * 4);
+  // RG holds the river/ocean mix and the shallow-bank tint. B stores depth
+  // for the moving surf, independently of A (the visibility of the seabed).
+  for (let row = 0; row < height; row++) {
+    const z = (row + 0.5) * dz - spanZ / 2;
+    for (let col = 0; col < width; col++) {
+      const x = (col + 0.5) * dx - spanX / 2;
+      const i = row * width + col;
+      const inland = Math.min(map.width / 2 - Math.abs(x), map.depth / 2 - Math.abs(z));
+      const ocean = 1 - T.MathUtils.smoothstep(inland, -3.8, 3.2);
+      const shelf = 1.85 + 2.45 * ocean + 0.18 * Math.sin(x * 0.69 + z * 0.37);
+      pixels[i * 4] = Math.round(255 * ocean);
+      pixels[i * 4 + 1] = Math.round(255 * (1 - T.MathUtils.smoothstep(Math.sqrt(distances[i]), 0, shelf)));
+      pixels[i * 4 + 2] = pixels[i * 4 + 3] = 255;
+    }
+  }
+  const channels = map.terrain.features.filter((f) => f.kind === 'river').map(featureBounds);
+  let hasBeach = false;
+  sampleBeaches(map, spanX, spanZ, width, height, (index, elevation, x, z) => {
+    hasBeach = true;
+    const depth = T.MathUtils.clamp(-elevation / (MAX_WADING_DEPTH * 1.6), 0, 1);
+    let toOpenWater = Math.min(map.width / 2 - Math.abs(x), map.depth / 2 - Math.abs(z));
+    for (const { x0, x1, z0, z1 } of channels) {
+      toOpenWater = Math.min(toOpenWater, Math.hypot(Math.max(0, x0 - x, x - x1), Math.max(0, z0 - z, z - z1)));
+    }
+    // A legacy shelf can end at an open channel while still shallow. Hide
+    // the cut end of its mesh beneath progressively denser water.
+    const bed = T.MathUtils.smoothstep(toOpenWater, 0, 1.2);
+    const clear = 1 - T.MathUtils.smoothstep(depth, 0, 1);
+    const i = index * 4;
+    pixels[i + 1] = Math.round(T.MathUtils.lerp(pixels[i + 1], 255 * clear, bed));
+    pixels[i + 2] = Math.round(255 * depth);
+    pixels[i + 3] = Math.round(255 * (1 - 0.78 * clear * bed));
+  });
+  const texture = new T.DataTexture(pixels, width, height);
+  texture.magFilter = texture.minFilter = T.LinearFilter;
+  texture.needsUpdate = true;
+  return { texture, spanX, spanZ, hasBeach };
+}
+
+function rippleTile() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 512;
+  const ctx = canvas.getContext('2d'), rng = random(481);
+  ctx.fillStyle = '#d7e9e5';
+  ctx.fillRect(0, 0, 512, 512);
+  ctx.lineJoin = ctx.lineCap = 'round';
+  for (let i = 0; i < 82; i++) {
+    const x = rng() * 512, z = rng() * 512;
+    const w = 3 + rng() * 20;
+    const shine = i % 8 === 0;
+    ctx.strokeStyle = shine ? '#ffffff' : i % 3 === 0 ? '#c6ded9' : '#e2efea';
+    ctx.lineWidth = shine ? 2.9 : 1.8;
+    for (const ox of [-512, 0, 512]) {
+      for (const oz of [-512, 0, 512]) {
+        ctx.beginPath();
+        ctx.moveTo(x + ox - w, z + oz);
+        ctx.quadraticCurveTo(x + ox, z + oz + 4, x + ox + w, z + oz - 1);
+        ctx.stroke();
+      }
+    }
+  }
+  const tile = new T.CanvasTexture(canvas);
+  tile.colorSpace = T.SRGBColorSpace;
+  tile.wrapS = tile.wrapT = T.RepeatWrapping;
+  tile.anisotropy = 4;
+  return tile;
+}
+
+// The horizon bends vertices before the GPU interpolates each triangle. Use
+// the land grid and its diagonal across beaches so shallow water bends with
+// its seabed. The open ocean still needs only the coarse background grid.
+export function waterGeometry(map, landXs, landZs, spanX, spanZ) {
+  const extent = Math.max(120, map.width * 3, map.depth * 3);
+  const coast = map.terrain.features.filter((f) => reachesWater(f, map.terrain)).map(featureBounds);
+  const coarse = Array.from({ length: 97 }, (_, i) => (i / 96 - 0.5) * extent);
+  function axis(land, lo, hi) {
+    const onBeach = (v) => coast.some((r) => v >= r[lo] - 1e-8 && v <= r[hi] + 1e-8);
+    return [...coarse.filter((v) => !onBeach(v)), ...land.filter(onBeach)].sort((a, b) => a - b);
+  }
+  const xs = axis(landXs, 'x0', 'x1'), zs = axis(landZs, 'z0', 'z1');
+  const positions = [], normals = [], uvs = [], indices = [];
+  for (const [row, z] of zs.entries()) {
+    for (const [col, x] of xs.entries()) {
+      positions.push(x, 0, z);
+      normals.push(0, 1, 0);
+      uvs.push(x / spanX + 0.5, z / spanZ + 0.5);
+      if (row && col) {
+        const se = row * xs.length + col, ne = se - xs.length;
+        indices.push(ne - 1, se - 1, se, ne - 1, se, ne);
+      }
+    }
+  }
+  const water = new T.BufferGeometry();
+  water.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+  water.setAttribute('normal', new T.Float32BufferAttribute(normals, 3));
+  water.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
+  water.setIndex(indices);
+  return water;
+}
+
+export function addIslandWater(scene, map, edges, xs, zs, waterTime) {
+  const { texture, spanX, spanZ, hasBeach } = bakeWaterField(map, edges);
+  const water = waterGeometry(map, xs, zs, spanX, spanZ);
+  const tile = rippleTile();
+  const material = new T.MeshLambertMaterial({ map: texture, transparent: hasBeach });
+  const waderXZ = { value: new T.Vector2(1e6, 1e6) };
+  material.addEventListener('dispose', () => tile.dispose());
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.rippleTile = { value: tile };
+    shader.uniforms.waterTime = waterTime;
+    shader.uniforms.waderXZ = waderXZ;
+    shader.uniforms.northShore = { value: -map.depth / 2 };
+    shader.uniforms.riverTint = { value: new T.Color('#60adae') };
+    shader.uniforms.oceanTint = { value: new T.Color('#509abb') };
+    shader.uniforms.shallowTint = { value: new T.Color('#a5ddc9') };
+    shader.uniforms.hazeTint = { value: new T.Color('#c5e5e3') };
+    shader.vertexShader = 'varying vec2 waterXZ;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\nwaterXZ = position.xz;'
+    );
+    shader.fragmentShader = `
+      varying vec2 waterXZ;
+      uniform sampler2D rippleTile;
+      uniform float waterTime, northShore;
+      uniform vec2 waderXZ;
+      uniform vec3 riverTint, oceanTint, shallowTint, hazeTint;
+    ` + shader.fragmentShader.replace('#include <map_fragment>', `
+        vec4 field = texture2D(map, vMapUv);
+        vec3 waterTint = mix(mix(riverTint, oceanTint, field.r), shallowTint, field.g);
+        diffuseColor.rgb *= mix(waterTint, hazeTint, 0.75 * smoothstep(2., 14., northShore - waterXZ.y));
+        diffuseColor.a *= field.a;
+        vec2 drift = waterXZ / 9.0 + vec2(0.008, -0.012) * waterTime;
+        diffuseColor.rgb *= texture2D(rippleTile, drift).rgb;
+        vec2 crossUV = drift * 1.4 + vec2(0.37, -0.52) + vec2(-0.015, 0.008) * waterTime;
+        float crest = smoothstep(0.85, 0.98, texture2D(rippleTile, crossUV).r);
+        float glint = crest * smoothstep(-0.5, 0.7, sin(crossUV.x * 13.0 + crossUV.y * 9.0 + waterTime));
+        diffuseColor.rgb += vec3(0.07, 0.12, 0.13) * glint;
+        float crestDepth = 0.08 + 0.035*sin(waterTime*1.8 + waterXZ.x*2.3 + waterXZ.y*1.3);
+        float foam = 1.0 - smoothstep(0.0, 0.035, abs(field.b - crestDepth));
+        float radius = distance(waterXZ, waderXZ);
+        float ring = (1.0-smoothstep(0.12, 0.8, radius)) *
+          (1.0-smoothstep(0.02, 0.085, abs(fract(radius*1.8-waterTime*1.6)-0.5)));
+        float wash = 0.5*foam + 0.5*ring;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.85,0.93,0.86), wash);
+        diffuseColor.a = mix(diffuseColor.a, 1.0, wash);`);
+  };
+  const mesh = new T.Mesh(water, material);
+  mesh.position.y = map.terrain.seaLevel + (hasBeach ? 0.002 : 0);
+  mesh.renderOrder = -1;
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+  if (hasBeach) {
+    // At eye level a ray through translucent shallows can look beyond the
+    // last sand triangle. Give it a submerged floor instead of exposing sky.
+    const floor = new T.Mesh(water, new T.MeshLambertMaterial({ color: '#769d98' }));
+    floor.name = 'Submerged ocean floor';
+    floor.position.y = map.terrain.seaLevel - MAX_WADING_DEPTH * 2;
+    scene.add(floor);
+  }
+  return (wader) => waderXZ.value.set(wader?.x ?? 1e6, wader?.z ?? 1e6);
+}

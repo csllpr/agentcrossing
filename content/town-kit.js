@@ -1,4 +1,4 @@
-import { BODY_RADIUS, containsFeature, surfaceAt } from './terrain.js';
+import { BODY_RADIUS, containsFeature, isOpenWater, surfaceAt } from './terrain.js';
 
 // Site coordinates are metres in the authored map. A crossing is centred in its
 // channel; the cliff marker straddles a north- or south-facing terrace edge.
@@ -152,7 +152,7 @@ export function validateTownSites(map, report, assets = []) {
           Math.abs(f.z) + f.depth / 2 > map.depth / 2 ||
           occupied.some((p) => overlap(f, p)) ||
           starts.some((p) => overlap(f, p)) ||
-          ['river', 'ocean'].includes(surfaceAt(map, f.x, f.z).kind)
+          isOpenWater(surfaceAt(map, f.x, f.z).kind)
         )
           fail(siteNames[id] + ' needs clear ground away from buildings and arrivals.');
       }

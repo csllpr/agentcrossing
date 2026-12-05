@@ -1,3 +1,4 @@
+import { playerControls } from './player-controls.js';
 import { visualTour } from './visual-tour.js';
 // Use game controls in a foreground Chrome window on disposable slots.
 import assert from 'node:assert/strict';
@@ -29,7 +30,7 @@ try {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const button = (name) => page.getByRole('button', { name, exact: true });
-  const guide = page.getByRole('dialog', { name: 'Town notebook' });
+  const { openPanel, go, act } = playerControls(page);
   const stats = () => page.evaluate(() => window.__playStats.snapshot());
   let mapId;
   const capture = async (name) => {
@@ -40,34 +41,6 @@ try {
       quality: 84,
     });
   };
-  async function notebook() {
-    await button('Notebook').click();
-    await guide.waitFor();
-  }
-  async function go(id) {
-    await notebook();
-    await button('Places').click();
-    await guide.locator('[data-destination="' + id + '"]').click();
-    assert.equal(
-      await guide.isVisible(),
-      false,
-      id + ' route: ' + (await page.locator('.guide-feedback').textContent()),
-    );
-    await page.waitForFunction(() => window.__playStats.snapshot().playerMode !== 'walking', null, {
-      timeout: 90000,
-    });
-  }
-  async function act(type, label) {
-    await notebook();
-    let choices = guide.locator('[data-verb="' + type + '"]');
-    if (label) choices = choices.filter({ hasText: label });
-    await choices.first().click();
-    assert.equal(
-      await guide.isVisible(),
-      false,
-      type + ': ' + (await page.locator('.guide-feedback').textContent()),
-    );
-  }
   async function camera(name) {
     await button('Settings').click();
     await page.getByRole('radio', { name, exact: true }).check();
@@ -92,17 +65,30 @@ try {
       continue;
     }
     if (process.env.ONLY_NEIGHBOURS === '1') {
-      await playNeighbours({ id, name, page, button, notebook, guide, go, act, save, stats, capture, url });
+      await playNeighbours({ id, name, page, button, go, act, save, stats, capture, url });
       continue;
     }
     if (process.env.ONLY_CIVIC === '1') {
-      await playCivic({ id, name, page, button, notebook, guide, go, act, save, stats, capture, url });
+      await playCivic({ id, name, page, button, go, act, save, stats, capture, url });
       continue;
     }
     await button('New Game').click();
     await button('Start in ' + name).click();
     await page.waitForFunction(() => !!window.__playStats);
     const slotId = new URL(page.url()).searchParams.get('slot');
+    const pockets = await openPanel('Pockets');
+    await pockets.getByRole('button', { name: 'Open wardrobe' }).click();
+    const wardrobe = page.getByRole('dialog', { name: 'Wardrobe', exact: true });
+    await wardrobe.locator('.style-preview canvas').waitFor();
+    await wardrobe.getByRole('radio', { name: 'Beanie', exact: true }).check();
+    await wardrobe.getByRole('button', { name: 'Apply changes' }).click();
+    await openPanel('Pockets');
+    const can = pockets.locator('[data-pocket-instance]').filter({ hasText: 'Watering can' }).first();
+    await can.click();
+    await pockets.getByRole('button', { name: 'Dye Watering can', exact: true }).click();
+    const dye = page.getByRole('dialog', { name: 'Dye Watering can', exact: true });
+    await dye.getByRole('radio', { name: 'Plum', exact: true }).check();
+    await dye.getByRole('button', { name: 'Apply changes' }).click();
     await act('pace', 'run');
     await go('life:orchard');
     await act('equip', 'axe');
@@ -121,15 +107,18 @@ try {
     await button('Continue').click();
     await page.waitForFunction(() => !!window.__playStats);
     const paid = (await (await fetch(url + '/api/slots/' + slotId)).json()).game.snapshot;
+    assert.equal(paid.player.appearance.headwear, 'beanie');
+    await openPanel('Pockets');
+    assert.match(await can.innerText(), /Plum/);
+    await page.keyboard.press('Escape');
     const due = paid.living.orders.find((o) => o.owner === 'player' && o.itemId === 'bait').due;
     await page.waitForFunction((d) => window.__playStats.snapshot().time >= d, due);
     await capture('market-pickup');
     await act('collect', 'Crumb bait');
-    await notebook();
-    await button('Journal').click();
-    assert.match(await guide.innerText(), /Recent receipts/);
-    assert.match(await guide.innerText(), /collect.+Crumb bait/);
-    await button('Close').click();
+    const journal = await openPanel('Journal');
+    await journal.getByRole('heading', { name: 'Recent receipts' }).waitFor();
+    assert.match(await journal.innerText(), /Collected Crumb bait/i);
+    await page.keyboard.press('Escape');
     await go('life:kitchen');
     await act('learn', 'potage');
     await act('cook', 'potage');

@@ -5,6 +5,7 @@ import { once } from 'node:events';
 import { readFile, mkdtemp, writeFile, rm, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { playerControls } from './player-controls.js';
 import { chromium } from 'playwright-core';
 
 const temp = await mkdtemp(join(tmpdir(), 'crossing-field-'));
@@ -39,31 +40,8 @@ try {
   page.on('pageerror', (e) => errors.push(e.message));
   page.setDefaultTimeout(18000);
   const button = (name) => page.getByRole('button', { name, exact: true });
-  const notebook = page.getByRole('dialog', { name: 'Town notebook' });
-  async function walk(id) {
-    await button('Notebook').click();
-    await button('Places').click();
-    await notebook.locator('[data-destination="life:' + id + '"]').click();
-    assert.equal(
-      await notebook.isVisible(),
-      false,
-      id + ' route: ' + (await page.locator('.guide-feedback').textContent()),
-    );
-    await page.waitForFunction(() => window.__playStats.snapshot().playerMode !== 'walking', null, {
-      timeout: 90000,
-    });
-  }
-  async function act(type, text) {
-    await button('Notebook').click();
-    let found = notebook.locator('[data-verb="' + type + '"]');
-    if (text) found = found.filter({ hasText: text });
-    await found.first().click();
-    assert.equal(
-      await notebook.isVisible(),
-      false,
-      type + ' result: ' + (await page.locator('.guide-feedback').textContent()),
-    );
-  }
+  const { openPanel, go, act } = playerControls(page);
+  const walk = (id) => go('life:' + id);
   async function camera(name) {
     await button('Settings').click();
     await page.getByRole('radio', { name, exact: true }).check();
@@ -80,14 +58,30 @@ try {
     };
     await page.goto(url + '/play?map=' + map.id);
     await page.waitForFunction(() => !!window.__playStats);
-    await button('Notebook').click();
-    await button('Pockets').click();
-    const thumbnails = notebook.locator('.pocket-row img.item-icon');
+    await button('Settings').click();
+    await button('Debug menu').click();
+    const debug = page.getByRole('dialog', { name: 'Debug menu' });
+    await debug.getByLabel('Choose who acts').waitFor();
+    await debug.getByRole('button', { name: 'Trace', exact: true }).click();
+    await debug.locator('pre').waitFor();
+    assert.ok((await debug.locator('pre').innerText()).trim());
+    await page.keyboard.press('Escape');
+    await debug.waitFor({ state: 'hidden' });
+    await page.keyboard.press('i');
+    const pockets = page.getByRole('dialog', { name: 'Pockets', exact: true });
+    await pockets.waitFor();
+    const before = await page.evaluate(() => window.__playStats.snapshot().time);
+    await page.keyboard.press('w');
+    await page.waitForTimeout(100);
+    assert.equal(await page.evaluate(() => window.__playStats.snapshot().time), before);
+    assert.equal(await pockets.getByLabel('Choose who acts').count(), 0);
+    const thumbnails = pockets.locator('[data-pocket-instance] img.item-icon');
     assert.equal(await thumbnails.count(), 5);
     assert.ok(
       await thumbnails.evaluateAll((images) => images.every((i) => i.complete && i.naturalWidth === 72)),
     );
-    assert.match(await notebook.textContent(), /◈Harbour caddy/);
+    const custom = pockets.locator('[data-pocket-instance]').filter({ hasText: 'Harbour caddy' });
+    assert.match(await custom.textContent(), /◈/);
     await capture('pockets');
     const illustrations = await page.evaluate(async () => {
       const { lifeItems } = await import('/content/living.js');
@@ -101,7 +95,7 @@ try {
     });
     assert.equal(illustrations.count, illustrations.unique);
     assert.ok(illustrations.drawn);
-    await button('Close').click();
+    await page.keyboard.press('Escape');
     await act('pace', 'run');
     await walk('stream');
     await camera('First person');
@@ -111,10 +105,11 @@ try {
     await capture('rod-eye');
     await camera('Town view');
     await act('cast');
-    await page.waitForTimeout(3100);
+    const nearby = page.locator('.nearby-action');
+    await nearby.filter({ hasText: 'Hook now' }).waitFor();
     await capture('fishing');
-    await act('hook');
-    await act('reel');
+    await page.keyboard.press('x');
+    await nearby.filter({ hasText: 'Reel in the minnow' }).click();
     await act('equip', 'River suit');
     await capture('river-suit');
     await act('swim');
@@ -132,11 +127,10 @@ try {
     await walk('museum');
     for (const specimen of ['minnow', 'moth', 'whelk']) await act('donate', specimen);
     await capture('museum');
-    await button('Notebook').click();
-    await button('Journal').click();
+    const journal = await openPanel('Journal');
     for (const name of ['Copper minnow', 'Mintwing moth', 'Pearl whelk'])
-      assert.match(await notebook.textContent(), new RegExp(name));
-    await button('Close').click();
+      assert.match(await journal.locator('.pb-specimen').filter({ hasText: name }).innerText(), /On display/);
+    await page.keyboard.press('Escape');
     console.log(map.name + ' caught and donated a minnow, mintwing moth and pearl whelk.');
   }
   assert.deepEqual(errors, []);

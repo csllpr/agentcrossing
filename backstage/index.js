@@ -2,7 +2,11 @@ import { applyRecord } from './kit-records.js';
 import { applyKit, gameKits } from './game-kits.js';
 import { townSites } from '../content/town-kit.js';
 import { defaultMap, validateProject, usages } from '../content/index.js';
-import { drawMap, mapViewport, wireMap } from './map-view.js';
+import { shorelineChecks } from '../content/shoreline-checks.js';
+import { reachesWater } from '../content/terrain.js';
+import { appearanceModel, appearanceFields } from '../content/appearance.js';
+import { appearanceControls, retainCompatibleAppearance } from './appearance.js';
+import { drawMap, mapViewport, wireMap, PLAYER } from './map-view.js';
 import { OCEAN, featureNames, featureMeasure, metres, newFeature } from './terrain.js';
 import { esc, glyph, icon } from './symbols.js';
 
@@ -141,6 +145,7 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
   if (!find(s.draft.assets, s.assetId)) s.assetId = s.draft.assets[0]?.id;
   const currentMap = find(s.draft.maps, s.mapId);
   if (
+    s.selectedId !== PLAYER &&
     !(currentMap?.terrain && s.selectedId === OCEAN) &&
     ![...objectsOf(currentMap), ...featuresOf(currentMap), ...startsOf(currentMap)].some(
       (p) => p.id === s.selectedId,
@@ -161,7 +166,24 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
   const character = () => find(s.draft.characters, s.characterId);
   const asset = (id) => find(s.draft.assets, id);
   const items = () => [...objectsOf(map()), ...featuresOf(map()), ...startsOf(map())];
-  const selected = () => (s.selectedId === OCEAN ? map()?.terrain : find(items(), s.selectedId));
+  const selected = () => {
+    if (s.selectedId === PLAYER) return map()?.player;
+    if (s.selectedId === OCEAN) return map()?.terrain;
+    return find(items(), s.selectedId);
+  };
+  function appearanceTarget() {
+    if (s.tab === 'assets') {
+      const record = asset(s.assetId);
+      return { asset: record, record };
+    }
+    const record = s.tab === 'characters' ? character() : selected();
+    const parent = record.characterId && find(s.draft.characters, record.characterId);
+    return {
+      asset: asset(parent?.appearanceAssetId || record.appearanceAssetId || record.assetId),
+      record,
+      appearance: { ...parent?.appearance, ...record.appearance },
+    };
+  }
   const label = (p) =>
     p.characterId ? find(s.draft.characters, p.characterId)?.name : asset(p.assetId)?.name;
   const dirty = () => JSON.stringify(s.base) !== JSON.stringify(s.draft);
@@ -201,13 +223,13 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
       '</code></div></div>'
     );
   }
-  function ref(action, id, name, symbol, detail = '') {
+  function ref(action, id, name, symbol, detail = '', attrs = '') {
     return (
       '<button class="bs-ref" data-action="' +
       action +
       '" data-id="' +
       esc(id) +
-      '">' +
+      '" ' + attrs + '>' +
       icon(symbol) +
       '<span><strong>' +
       esc(name) +
@@ -237,7 +259,7 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
           '<button class="bs-ref" data-action="usage" data-map="' +
           esc(u.mapId) +
           '" data-id="' +
-          esc(u.placementId || '') +
+          esc(u.kind === 'player' ? PLAYER : u.placementId || '') +
           '">' +
           icon('pin') +
           '<span><strong>' +
@@ -288,6 +310,19 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
         : '';
     return section('Terrain', catalog + '<div class="bs-feature-rows">' + ocean + features + '</div>', add);
   }
+  function shorelineReport(m) {
+    const features = featuresOf(m);
+    if (!features.some((f) => reachesWater(f, m.terrain))) return '';
+    const issues = shorelineChecks(m);
+    if (!issues.length) return section('Shoreline checks', '<p class="bs-muted">No shoreline issues found.</p>');
+    return section('Shoreline checks', issues.map(({ featureId, riverId, side, x, z }) => {
+      const name = find(features, featureId)?.name || featureId;
+      const detail = riverId
+        ? (find(features, riverId)?.name || riverId) + ' covers wading ground here.'
+        : 'Wading ground ends at the ' + side + ' map edge.';
+      return ref('inspect-shore', featureId, name, 'pin', detail, `data-x="${x}" data-z="${z}"`);
+    }).join(''));
+  }
   function mapsSidebar() {
     return (
       '<aside class="bs-side">' +
@@ -305,6 +340,7 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
           esc(s.mapFilter || '') +
           '"></label>'
         : '') +
+      '<div data-shoreline-report>' + shorelineReport(map()) + '</div>' +
       section(
         'Test starts',
         '<div class="bs-feature-rows">' +
@@ -313,6 +349,11 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
             .join('') +
           '</div>',
         button('add-start', 'Add', 'plus', 'aria-label="Add test start" class="bs-add-feature"'),
+      ) +
+      section(
+        'Player',
+        row('select', PLAYER, 'Starting appearance', asset(map().player.assetId)?.name || map().player.assetId,
+          'people', s.selectedId === PLAYER),
       ) +
       terrainSidebar(map()) +
       section(
@@ -354,8 +395,7 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
       '<section class="bs-map-center"><div class="bs-stage-heading"><div class="bs-stage-title"><span class="bs-kicker">Map editor</span><h1>' +
       esc(m.name) +
       '</h1></div><div class="bs-history">' +
-      tool('undo', 'Undo', 'undo', false, s.history.length ? '' : 'disabled') +
-      tool('redo', 'Redo', 'redo', false, s.future.length ? '' : 'disabled') +
+      historyTools() +
       '</div></div>' +
       '<div class="bs-stage"><div class="bs-map-menu">' +
       tool('pointer', 'Select and move', 'point', v.tool === 'select') +
@@ -411,6 +451,22 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
       ' m</span><span>Grid · 1 m</span></div></section>'
     );
   }
+  function historyTools() {
+    return tool('undo', 'Undo', 'undo', false, s.history.length ? '' : 'disabled') +
+      tool('redo', 'Redo', 'redo', false, s.future.length ? '' : 'disabled');
+  }
+  function appearanceSection(label, a, record, parent) {
+    if (!a || !appearanceFields(appearanceModel(a)).length) return '';
+    const orbit = '<div class="bs-preview bs-compact-preview" aria-label="3D appearance preview"></div>';
+    return section(label, (record === a ? '' : orbit) + appearanceControls(a, record, parent));
+  }
+  function characterAssetSelect(record, key) {
+    const choices = key === 'assetId' ? s.draft.assets.filter((a) =>
+      a.id === record.assetId || ['villager', 'tabby'].includes(appearanceModel(a)) ||
+      s.draft.characters.some((c) => c.appearanceAssetId === a.id)) : s.draft.assets;
+    return '<label class="bs-field"><span>Appearance asset</span><select data-field="' + key + '">' +
+      optionList(choices, record[key]) + '</select></label>';
+  }
   function terrainInspector(p) {
     const terrain = map().terrain;
     const number = (label, key, value, positive = false) =>
@@ -453,7 +509,7 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
       );
     }
     if (p.kind === 'height' || p.kind === 'slope') {
-      relief = number('Rise above base · m', 'rise', p.rise, true);
+      relief = number('Height offset from base · m', 'rise', p.rise);
       if (p.kind === 'slope')
         relief +=
           '<label class="bs-field"><span>Uphill direction</span><select data-field="uphill">' +
@@ -519,7 +575,8 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
       );
     }
     const c = p.characterId && find(s.draft.characters, p.characterId),
-      a = asset(p.assetId);
+      a = asset(p.assetId),
+      isPlayer = p === map().player;
     let props =
       '<div class="bs-fields">' +
       input('X · m', 'x', p.x, 'number', 'step="0.1"') +
@@ -570,11 +627,18 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
       : section('Asset', ref('asset', p.assetId, a?.name || p.assetId, glyph(p.assetId), p.assetId));
     return (
       '<aside class="bs-inspector"><p class="bs-kicker">Inspector</p>' +
-      title(label(p) || p.id, p.id, p.characterId ? 'cat' : glyph(p.assetId)) +
+      title(
+        isPlayer ? 'Player' : label(p) || p.id,
+        isPlayer ? map().name : p.id,
+        isPlayer ? 'people' : p.characterId ? 'cat' : glyph(p.assetId),
+      ) +
       '<span class="bs-type">' +
-      esc(p.characterId ? 'Resident spawn' : 'Object placement') +
+      esc(isPlayer ? 'Player start' : p.characterId ? 'Resident spawn' : 'Object placement') +
       '</span>' +
       section('Transform', props) +
+      (isPlayer ? characterAssetSelect(p, 'assetId') : '') +
+      appearanceSection(isPlayer ? 'Player appearance' : c ? 'Resident appearance' : 'Placement appearance',
+        c ? asset(c.appearanceAssetId) : a, p, c) +
       related +
       (p.assetId === 'flower-bed'
         ? section(
@@ -587,7 +651,7 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
       (p.assetId === 'flower-bed' ? section('Tended by', recordUsage(p.id, s.mapId)) : '') +
       '<div class="bs-inspector-actions">' +
       button('focus', 'View in Play', 'play') +
-      button('remove', 'Remove placement', 'trash', 'class="bs-danger"') +
+      (isPlayer ? '' : button('remove', 'Remove placement', 'trash', 'class="bs-danger"')) +
       '</div></aside>'
     );
   }
@@ -629,9 +693,7 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
       '<label class="bs-field"><span>Dialogue · one line per turn</span><textarea data-field="dialogue" rows="4" placeholder="Use the usual town greeting">' +
       esc((c.dialogue || []).join('\n')) +
       '</textarea></label>' +
-      '<label class="bs-field"><span>Appearance asset</span><select data-field="appearanceAssetId">' +
-      optionList(s.draft.assets, c.appearanceAssetId) +
-      '</select></label>' +
+      characterAssetSelect(c, 'appearanceAssetId') +
       '<label class="bs-field"><span>Default controller</span><select data-field="controllerId">' +
       optionList(
         [
@@ -643,10 +705,11 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
       '</select></label></div>';
     return (
       recordsSidebar('character', s.draft.characters, c.id) +
-      '<section class="bs-detail"><div class="bs-stage-heading"><div><span class="bs-kicker">Characters</span><h1>Character record</h1></div></div>' +
+      '<section class="bs-detail"><div class="bs-stage-heading"><div><span class="bs-kicker">Characters</span><h1>Character record</h1></div><div class="bs-history">' + historyTools() + '</div></div>' +
       html +
       '</section>' +
-      '<aside class="bs-inspector"><p class="bs-kicker">References</p>' +
+      '<aside class="bs-inspector">' +
+      appearanceSection('Character appearance', appearance, c) +
       section(
         'Appearance',
         ref(
@@ -666,11 +729,11 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
       recordsSidebar('asset', s.draft.assets, a.id) +
       '<section class="bs-map-center"><div class="bs-stage-heading"><div><span class="bs-kicker">Asset preview</span><h1>' +
       esc(a.name) +
-      '</h1></div><span class="bs-type">' +
-      esc(a.type) +
-      '</span></div><div class="bs-preview" aria-label="3D asset preview"></div></section>' +
+      '</h1></div><div class="bs-history">' + historyTools() +
+      '</div></div><div class="bs-preview" aria-label="3D asset preview"></div></section>' +
       '<aside class="bs-inspector"><p class="bs-kicker">Asset inspector</p>' +
       title(a.name, a.id, glyph(a.id)) +
+      appearanceSection('Asset appearance defaults', a, a) +
       section(
         'Resource',
         '<dl><dt>Type</dt><dd>' +
@@ -776,18 +839,25 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
         redraw: render,
       });
     }
-    if (s.tab === 'assets' && a) {
-      const container = root.querySelector('.bs-preview');
+    const container = root.querySelector('.bs-preview');
+    if (container) {
+      const target = appearanceTarget();
       import('../client/preview.js')
         .then(async ({ mountPreview }) => {
           if (generation !== epoch || closed) return;
-          const clean = await mountPreview(container, { asset: a, project: s.draft });
+          const initial = target.record.appearance;
+          const clean = await mountPreview(container, {
+            asset: target.asset, appearance: appearanceTarget().appearance, compact: s.tab !== 'assets',
+          });
           if (generation !== epoch || closed) clean?.();
-          else previewCleanup = clean;
+          else {
+            previewCleanup = clean;
+            if (initial !== target.record.appearance) await clean.setAppearance(appearanceTarget().appearance);
+          }
         })
         .catch((error) => {
           if (generation === epoch && !closed)
-            container.textContent = 'Could not preview ' + a.id + ' (' + a.source + '). ' + error.message;
+            container.textContent = 'Could not preview ' + target.asset.id + '. ' + error.message;
         });
     }
     if (modal) root.querySelector('[data-action="cancel"]').focus();
@@ -874,7 +944,7 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
         return;
       case 'select':
         s.selectedId = id;
-        if (selected()?.characterId) s.view.overlays.spawns = true;
+        if (selected()?.characterId || id === PLAYER) s.view.overlays.spawns = true;
         if (selected()?.x != null && s.view.zoom > 1) {
           const p = selected(),
             v = s.view;
@@ -886,6 +956,13 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
             v.cz = p.z;
           }
         }
+        break;
+      case 'inspect-shore':
+        s.selectedId = id;
+        s.mapFilter = '';
+        Object.assign(s.view, {
+          cx: Number(el.dataset.x), cz: Number(el.dataset.z), zoom: Math.min(5, Math.max(1, m.width / 23)),
+        });
         break;
       case 'character':
         if (!find(s.draft.characters, id)) {
@@ -1048,7 +1125,7 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
         goPlay();
         return;
       case 'focus':
-        goPlay(s.selectedId);
+        goPlay(s.selectedId === PLAYER ? undefined : s.selectedId);
         return;
       case 'launch': {
         const focus = modal === '@map' ? undefined : modal;
@@ -1067,6 +1144,29 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
   function change(e) {
     if (busy) return;
     const t = e.target;
+    if (t.dataset.appearance) {
+      if (e.type !== 'change') return;
+      const { record } = appearanceTarget();
+      const key = t.dataset.appearance;
+      if ((record.appearance?.[key] ?? '') === t.value) return;
+      remember();
+      const next = { ...record.appearance };
+      if (t.value) next[key] = t.value;
+      else delete next[key];
+      if (Object.keys(next).length) record.appearance = next;
+      else delete record.appearance;
+      const swatch = t.closest('label').querySelector('i');
+      swatch.style.backgroundColor = t.selectedOptions[0].dataset.color;
+      swatch.hidden = !swatch.style.backgroundColor;
+      updateStatus();
+      if (s.tab === 'maps')
+        root.querySelector('.bs-board').innerHTML = drawMap(map(), s.draft, s.selectedId, s.view);
+      const container = root.querySelector('.bs-preview');
+      previewCleanup?.setAppearance(appearanceTarget().appearance).catch((error) => {
+        if (container.isConnected) container.textContent = 'Could not preview this appearance. ' + error.message;
+      });
+      return;
+    }
     if (t.dataset.spawn) {
       if (e.type !== 'change') return;
       const spawn = selected();
@@ -1130,7 +1230,20 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
     if (lines) {
       if (lines.length) rec.dialogue = lines;
       else delete rec.dialogue;
-    } else rec[key] = val;
+    } else {
+      rec[key] = val;
+      if (key === 'appearanceAssetId' || key === 'assetId') {
+        const a = asset(val);
+        retainCompatibleAppearance(rec, a);
+        if (key === 'appearanceAssetId') {
+          for (const map of s.draft.maps) {
+            for (const spawn of map.spawns) {
+              if (spawn.characterId === rec.id) retainCompatibleAppearance(spawn, a);
+            }
+          }
+        }
+      }
+    }
     updateStatus();
     if (s.tab === 'maps')
       root.querySelector('.bs-board').innerHTML = drawMap(map(), s.draft, s.selectedId, s.view);
@@ -1140,6 +1253,8 @@ export function mountBackstage(root, { project, diagnostics = [], revision, save
     } else if (s.tab === 'maps' && rec.kind) {
       root.querySelector('[data-survey]').textContent = featureMeasure(rec, map().terrain);
     }
+    if (s.tab === 'maps' && (rec === map().terrain || rec.kind))
+      root.querySelector('[data-shoreline-report]').innerHTML = shorelineReport(map());
     if ((s.tab === 'characters' || rec.kind || startsOf(map()).includes(rec)) && key === 'name') {
       root.querySelector('.bs-title h2').textContent = val;
       const picked = root.querySelector(
