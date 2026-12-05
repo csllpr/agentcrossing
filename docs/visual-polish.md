@@ -1,6 +1,8 @@
 # Visual polish for Alder Bay
 
-**Proposed milestone · 5 December 2026.** Start at Cockle Beach. At eye level, the open water should pick up the colour of the evening sky. Looking down, the player should still see the sand shelf, the next footstep and the fishing float. That change works across a whole district and can be tried in the existing water draw. The next priorities are contact shading for movable objects and a material trial for tools seen up close.
+[Implementation, matched captures and measured GPU costs](visual-polish-results.md)
+
+**Original milestone proposal · 5 December 2026.** Start at Cockle Beach. At eye level, the open water should pick up the colour of the evening sky. Looking down, the player should still see the sand shelf, the next footstep and the fishing float. That change works across a whole district and can be tried in the existing water draw. The next priorities are contact shading for movable objects and a material trial for tools seen up close.
 
 ## What a sky reflection buys on one prop
 

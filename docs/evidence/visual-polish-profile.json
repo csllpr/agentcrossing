@@ -1,0 +1,340 @@
+{
+  "baseline": "ff58f5e",
+  "hardware": "Apple M4, ANGLE Metal WebGL 2",
+  "chrome": "158.0.8127.108",
+  "drawingBuffer": [1280, 738],
+  "sampling": "Per run: 120 alternate-frame GPU queries; tables report median of three runs per build. Walks pool three keyboard repetitions. Arrays within a build list runs 1, 2 and 3 in order; time is simulation seconds.",
+  "gpu": {
+    "wade": [
+      {
+        "map": "alder-bay",
+        "start": "cockle-beach",
+        "view": "town",
+        "clockMinutes": 720,
+        "shadows": true,
+        "before": {
+          "gpuP50Ms": [3.033875, 3.093749, 2.945999],
+          "gpuP95Ms": [3.457666, 3.376458, 3.432708],
+          "drawCalls": [110, 110, 110],
+          "triangles": [888728, 888728, 888728],
+          "time": [1.9999999999999978, 1.9999999999999978, 1.9999999999999978]
+        },
+        "after": {
+          "gpuP50Ms": [3.038208, 3.073125, 2.987666],
+          "gpuP95Ms": [3.460833, 3.525208, 3.826625],
+          "drawCalls": [85, 85, 85],
+          "triangles": [858558, 858558, 858558],
+          "time": [1.9999999999999978, 1.9999999999999978, 1.9999999999999978]
+        },
+        "control": {
+          "gpuP50Ms": [2.938083, 3.015999, 2.99525],
+          "gpuP95Ms": [3.829375, 3.483541, 3.395791],
+          "drawCalls": [85, 85, 85],
+          "triangles": [858558, 858558, 858558],
+          "time": [1.9999999999999978, 1.9999999999999978, 1.9999999999999978]
+        }
+      },
+      {
+        "map": "alder-bay",
+        "start": "cockle-beach",
+        "view": "town",
+        "clockMinutes": 1080,
+        "shadows": true,
+        "before": {
+          "gpuP50Ms": [3.064166, 3.051833, 3.005208],
+          "gpuP95Ms": [3.394249, 3.3165, 3.314458],
+          "drawCalls": [108, 108, 108],
+          "triangles": [875892, 875892, 875892],
+          "time": [1.9999999999999978, 1.9999999999999978, 1.9999999999999978]
+        },
+        "after": {
+          "gpuP50Ms": [3.029458, 3.057499, 2.969916],
+          "gpuP95Ms": [3.512374, 3.377499, 3.424291],
+          "drawCalls": [83, 83, 83],
+          "triangles": [845722, 845722, 845722],
+          "time": [1.9999999999999978, 1.9999999999999978, 1.9999999999999978]
+        },
+        "control": {
+          "gpuP50Ms": [3.004, 3.00575, 2.976083],
+          "gpuP95Ms": [3.3605, 3.347874, 3.28475],
+          "drawCalls": [83, 83, 83],
+          "triangles": [845722, 845722, 845722],
+          "time": [1.9999999999999978, 1.9999999999999978, 1.9999999999999978]
+        }
+      },
+      {
+        "map": "alder-bay",
+        "start": "cockle-beach",
+        "view": "first-person",
+        "clockMinutes": 720,
+        "shadows": true,
+        "before": {
+          "gpuP50Ms": [3.164083, 3.043916, 3.167208],
+          "gpuP95Ms": [3.443458, 3.467458, 3.457374],
+          "drawCalls": [120, 120, 120],
+          "triangles": [904564, 904564, 904564],
+          "time": [1.9999999999999978, 1.9999999999999978, 1.9999999999999978]
+        },
+        "after": {
+          "gpuP50Ms": [3.231624, 3.242416, 3.2115],
+          "gpuP95Ms": [3.632291, 3.56625, 4.110374],
+          "drawCalls": [106, 106, 106],
+          "triangles": [887974, 887974, 887974],
+          "time": [1.9999999999999978, 1.9999999999999978, 1.9999999999999978]
+        },
+        "control": {
+          "gpuP50Ms": [3.172124, 3.110249, 3.161499],
+          "gpuP95Ms": [3.588874, 3.473416, 3.6705],
+          "drawCalls": [106, 106, 106],
+          "triangles": [887974, 887974, 887974],
+          "time": [1.9999999999999978, 1.9999999999999978, 1.9999999999999978]
+        }
+      },
+      {
+        "map": "alder-bay",
+        "start": "cockle-beach",
+        "view": "first-person",
+        "clockMinutes": 1080,
+        "shadows": true,
+        "before": {
+          "gpuP50Ms": [2.965875, 3.242416, 3.201291],
+          "gpuP95Ms": [3.34175, 3.541749, 3.588499],
+          "drawCalls": [123, 123, 123],
+          "triangles": [915880, 915880, 915880],
+          "time": [1.9999999999999978, 1.9999999999999978, 1.9999999999999978]
+        },
+        "after": {
+          "gpuP50Ms": [3.309666, 3.280541, 3.219916],
+          "gpuP95Ms": [3.704749, 3.773041, 3.609],
+          "drawCalls": [109, 109, 109],
+          "triangles": [899290, 899290, 899290],
+          "time": [1.9999999999999978, 1.9999999999999978, 1.9999999999999978]
+        },
+        "control": {
+          "gpuP50Ms": [3.239749, 3.152666, 3.192125],
+          "gpuP95Ms": [3.581583, 3.603166, 3.59425],
+          "drawCalls": [109, 109, 109],
+          "triangles": [899290, 899290, 899290],
+          "time": [1.9999999999999978, 1.9999999999999978, 1.9999999999999978]
+        }
+      }
+    ],
+    "controls": [
+      {
+        "map": "alder-bay",
+        "start": "market-square",
+        "view": "town",
+        "clockMinutes": 720,
+        "shadows": true,
+        "before": {
+          "gpuP50Ms": [3.117166, 3.156249, 3.18775],
+          "gpuP95Ms": [3.274625, 3.334, 3.501874],
+          "drawCalls": [165, 165, 165],
+          "triangles": [962100, 962100, 962100],
+          "time": [5.366666666666653, 5.3833333333333195, 5.399999999999986]
+        },
+        "after": {
+          "gpuP50Ms": [3.145916, 3.156, 3.18775],
+          "gpuP95Ms": [3.403624, 3.373624, 3.438958],
+          "drawCalls": [165, 165, 165],
+          "triangles": [961764, 961764, 961764],
+          "time": [5.3833333333333195, 5.349999999999986, 5.3833333333333195]
+        }
+      },
+      {
+        "map": "alder-bay",
+        "start": "market-square",
+        "view": "town",
+        "clockMinutes": 720,
+        "shadows": false,
+        "before": {
+          "gpuP50Ms": [1.95675, 2.020833, 1.944874],
+          "gpuP95Ms": [2.331249, 2.248, 2.359208],
+          "drawCalls": [85, 85, 85],
+          "triangles": [632426, 632426, 632426],
+          "time": [5.3833333333333195, 5.3833333333333195, 5.399999999999986]
+        },
+        "after": {
+          "gpuP50Ms": [1.948875, 1.938791, 2.001583],
+          "gpuP95Ms": [2.219208, 2.318166, 2.392791],
+          "drawCalls": [86, 86, 86],
+          "triangles": [632622, 632622, 632622],
+          "time": [5.3833333333333195, 5.3833333333333195, 5.3833333333333195]
+        }
+      },
+      {
+        "map": "alder-bay",
+        "start": "cockle-beach",
+        "view": "town",
+        "clockMinutes": 720,
+        "shadows": true,
+        "before": {
+          "gpuP50Ms": [3.02625, 3.007625, 3.004666],
+          "gpuP95Ms": [3.269458, 3.361375, 3.371875],
+          "drawCalls": [112, 112, 112],
+          "triangles": [897360, 897360, 897360],
+          "time": [5.399999999999986, 5.399999999999986, 5.3833333333333195]
+        },
+        "after": {
+          "gpuP50Ms": [2.97525, 2.993375, 2.97575],
+          "gpuP95Ms": [3.279583, 3.278124, 3.312416],
+          "drawCalls": [87, 87, 87],
+          "triangles": [867192, 867192, 867192],
+          "time": [5.399999999999986, 5.3833333333333195, 5.3833333333333195]
+        }
+      },
+      {
+        "map": "garden-plaza",
+        "start": null,
+        "view": "town",
+        "clockMinutes": 720,
+        "shadows": true,
+        "before": {
+          "gpuP50Ms": [2.03575, 2.0495, 1.969125],
+          "gpuP95Ms": [2.301166, 2.312916, 2.28275],
+          "drawCalls": [110, 110, 110],
+          "triangles": [266821, 266821, 266821],
+          "time": [5.633333333333319, 5.633333333333319, 5.633333333333319]
+        },
+        "after": {
+          "gpuP50Ms": [2.055249, 1.855583, 2.027583],
+          "gpuP95Ms": [2.347958, 2.222375, 2.220083],
+          "drawCalls": [109, 109, 109],
+          "triangles": [266229, 266229, 266229],
+          "time": [5.616666666666652, 5.616666666666652, 5.633333333333319]
+        }
+      }
+    ]
+  },
+  "walks": {
+    "before": {
+      "market-square": {
+        "samples": 576,
+        "medianMs": 16.7,
+        "p95Ms": 17.4,
+        "maxMs": 17.7
+      },
+      "cockle-beach": {
+        "samples": 576,
+        "medianMs": 16.7,
+        "p95Ms": 18.1,
+        "maxMs": 18.7
+      },
+      "garden-plaza": {
+        "samples": 576,
+        "medianMs": 16.7,
+        "p95Ms": 17.5,
+        "maxMs": 17.7
+      }
+    },
+    "after": {
+      "market-square": {
+        "samples": 579,
+        "medianMs": 16.7,
+        "p95Ms": 17.4,
+        "maxMs": 17.7
+      },
+      "cockle-beach": {
+        "samples": 577,
+        "medianMs": 16.7,
+        "p95Ms": 17.4,
+        "maxMs": 17.6
+      },
+      "garden-plaza": {
+        "samples": 577,
+        "medianMs": 16.7,
+        "p95Ms": 17.3,
+        "maxMs": 17.7
+      }
+    }
+  },
+  "startup": {
+    "method": "Warm local hosts and Chrome, fresh cache-disabled context per launch, saved Cockle Beach town start; navigation to first render and first WASD displacement.",
+    "runs": [
+      {
+        "host": "baseline",
+        "warmup": true,
+        "readyMs": 728,
+        "movedMs": 1134,
+        "movedX": -0.05250000000000199
+      },
+      {
+        "host": "candidate",
+        "warmup": true,
+        "readyMs": 694,
+        "movedMs": 1043,
+        "movedX": -0.05250000000000199
+      },
+      {
+        "host": "baseline",
+        "warmup": false,
+        "readyMs": 693,
+        "movedMs": 1070,
+        "movedX": -0.05250000000000199
+      },
+      {
+        "host": "candidate",
+        "warmup": false,
+        "readyMs": 687,
+        "movedMs": 1045,
+        "movedX": -0.05250000000000199
+      },
+      {
+        "host": "candidate",
+        "warmup": false,
+        "readyMs": 703,
+        "movedMs": 1159,
+        "movedX": -0.05250000000000199
+      },
+      {
+        "host": "baseline",
+        "warmup": false,
+        "readyMs": 687,
+        "movedMs": 1048,
+        "movedX": -0.05250000000000199
+      },
+      {
+        "host": "baseline",
+        "warmup": false,
+        "readyMs": 689,
+        "movedMs": 1072,
+        "movedX": -0.05250000000000199
+      },
+      {
+        "host": "candidate",
+        "warmup": false,
+        "readyMs": 695,
+        "movedMs": 1077,
+        "movedX": -0.05250000000000199
+      }
+    ]
+  },
+  "lowScaleWade": {
+    "chrome": "158.0.8127.108",
+    "start": {
+      "x": 36.5,
+      "y": 0.20869565217391306,
+      "z": 39,
+      "rotation": 270,
+      "terrain": "slope"
+    },
+    "wade": {
+      "x": 34.45249999999992,
+      "y": -0.00495652173913852,
+      "z": 39,
+      "rotation": -90,
+      "terrain": "shallows"
+    },
+    "turn": [-0.5182551089200484, -0.08715574274765817, 0.8507734825347888],
+    "scale": 0.75,
+    "curve": 2,
+    "shadows": false,
+    "gl": {
+      "error": 0,
+      "isLost": false,
+      "width": 960,
+      "height": 553
+    },
+    "errors": []
+  }
+}

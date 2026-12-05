@@ -96,6 +96,7 @@ test('the surf follows seabed depth where a shallow shelf meets an opaque river'
     return { depth: data[i + 2], opacity: data[i + 3] };
   };
   const shore = sample(0, 1.3), wading = sample(0, 3), deep = sample(0, 7);
+  assert.equal(sample(0, 0).opacity, 0, 'the wet sand has no opacity step at the waterline');
   assert.ok(shore.opacity < wading.opacity && wading.opacity < deep.opacity);
   assert.equal(deep.opacity, 255);
   assert.equal(sample(4, 3).opacity, 255);

@@ -160,7 +160,7 @@ function meadowMaterial(map, size, paths, assets, contours) {
   tex.anisotropy = 4;
   return groundMaterial(tex, new T.CanvasTexture(maskCanvas), size);
 }
-export function landscape(scene, map, assets) {
+export function landscape(scene, map, assets, skyUniforms) {
   scene.background = new T.Color('#bfdfda');
   scene.fog = map.terrain ? new T.Fog('#c6e6e4', 24, 65) : new T.Fog('#cfe3da', 34, 67);
   const size = Math.max(map.width, map.depth) + 24;
@@ -168,7 +168,7 @@ export function landscape(scene, map, assets) {
   const contours = map.terrain && buildTerrainContours(map);
   const material = meadowMaterial(map, size, paths, assets, contours);
   const clearMeadow = addMeadowClutter(scene, map, assets, paths, contours?.edges);
-  if (contours) return { clearMeadow, updateWater: buildIsland(scene, map, paths, material, size, contours) };
+  if (contours) return { clearMeadow, updateWater: buildIsland(scene, map, paths, material, size, contours, skyUniforms) };
   const ground = new T.Mesh(
     new T.PlaneGeometry(size, size, 48, 48),
     material,

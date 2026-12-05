@@ -316,7 +316,7 @@ function bridgeModel(b, f) {
 
 // Draw from the same fixtures that supply ranges, collision and ownership.
 // Outdoor meshes keep their previous visibility through each interior visit.
-export function createTownLifeView(scene, world, { player, residents, clearMeadow }) {
+export function createTownLifeView(scene, world, { player, residents, clearMeadow, horizon }) {
   const root = group(scene);
   if (!world.town) return { update() {} };
   let version = -1,
@@ -343,6 +343,7 @@ export function createTownLifeView(scene, world, { player, residents, clearMeado
   let enclosedWalls;
   function refresh(location) {
     enclosedWalls = null;
+    horizon.untrack(root);
     fullDispose();
     const s = world.town.state;
     const b = new Clay();
@@ -399,6 +400,7 @@ export function createTownLifeView(scene, world, { player, residents, clearMeado
         g.add(glow);
       }
     }
+    if (location === 'outdoors') horizon.track(root, false);
   }
   function pose(a, model) {
     const p = world.town.appearance(a);

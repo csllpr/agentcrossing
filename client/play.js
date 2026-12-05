@@ -1,6 +1,7 @@
 import { marketService } from './market-service.js';
 import { createLivingView } from './living-models.js';
 import { createTownLifeView } from './town-life-view.js';
+import { createContactShading } from './contact-shading.js';
 import { formatTime } from '../sim/day-clock.js';
 import { createDaylight } from './daylight.js';
 import { buildingTime } from './building-clock.js';
@@ -59,9 +60,10 @@ export async function mountPlay(
   canvas.setAttribute('aria-label', 'Playable ' + map.name);
   // Civic additions are rendered from the saved town by townView, including on Continue.
   const baseMap = project.maps.find((record) => record.id === map.id);
-  const { updateWater, clearMeadow } = landscape(scene, baseMap, project.assets);
-  const surface = (p) => surfaceAt(map, p.x, p.z);
   const sunLight = lighting(scene);
+  const daylight = createDaylight(scene, sunLight);
+  const { updateWater, clearMeadow } = landscape(scene, baseMap, project.assets, daylight.skyUniforms);
+  const surface = (p) => surfaceAt(map, p.x, p.z);
   scene.add(sunLight.target);
   const largeMap = Math.max(map.width, map.depth) > 40;
   if (largeMap && map.terrain) scene.fog = new T.Fog('#c6e6e4', 20, 49);
@@ -99,10 +101,10 @@ export async function mountPlay(
     world.placements.find((p) => p.id === focusId) ||
     map.terrain?.features.find((f) => f.id === focusId) ||
     world.residents.find((r) => r.id === focusId);
+  const updateContacts = createContactShading(scene, world, player, residents);
   const horizon = townHorizon(scene, fixed, [player, ...residents.map((v) => v.model)], map);
-  const daylight = createDaylight(scene, sunLight);
   let updateBuildings = buildingTime(scene);
-  const townView = createTownLifeView(scene, world, { player, residents, clearMeadow });
+  const townView = createTownLifeView(scene, world, { player, residents, clearMeadow, horizon });
   const forward = new T.Vector3(0, 0, -1);
   // Backstage can ask to inspect a placement on the other side of town.
   // Show that framing first, then resume the preferred lens on movement.
@@ -549,9 +551,10 @@ export async function mountPlay(
       bubble.style.left = (tagPos.x * 0.5 + 0.5) * width + 'px';
       bubble.style.top = (-tagPos.y * 0.5 + 0.5) * height + 'px';
     }
-    livingView.update(camera === firstPerson.camera);
+    livingView.update(camera === firstPerson.camera, horizon);
     updateMarket();
     townView.update();
+    if (!livingView.underwaterScene) updateContacts(preferences.shadows);
     renderer.render(livingView.underwaterScene || scene, camera);
     raf = requestAnimationFrame(frame);
   }

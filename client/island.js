@@ -194,11 +194,11 @@ function addIslandDetails(scene, map, paths, edges) {
   b.finish(scene);
 }
 
-export function buildIsland(scene, map, paths, material, textureSpan, { top, edges, xs, zs }) {
+export function buildIsland(scene, map, paths, material, textureSpan, { top, edges, xs, zs }, skyUniforms) {
   const waterTime = { value: 0 };
   addGround(scene, top, material, textureSpan);
   addTerrainFaces(scene, map, edges, waterTime);
-  const updateWader = addIslandWater(scene, map, edges, xs, zs, waterTime);
+  const updateWader = addIslandWater(scene, map, edges, xs, zs, waterTime, skyUniforms);
   addIslandDetails(scene, map, paths, edges);
   return (time, wader) => {
     waterTime.value = time;

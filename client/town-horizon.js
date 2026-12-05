@@ -108,6 +108,13 @@ export function townHorizon(scene, placements, actors, map) {
     });
     bounds.set(root, entries);
   }
+  function untrack(root) {
+    for (const { mesh } of bounds.get(root) || []) {
+      // A fixture rebuild disposes its materials. The town's clay is shared with other roots.
+      if (mesh.material === clay) mesh.material = surface;
+    }
+    bounds.delete(root);
+  }
   for (const root of placements.values()) track(root, false);
   for (const root of actors) track(root, true);
   function update(target, player, scale, firstPerson) {
@@ -139,5 +146,5 @@ export function townHorizon(scene, placements, actors, map) {
       }
     }
   }
-  return { update, track, dispose: () => depth.dispose() };
+  return { update, track, untrack, dispose: () => depth.dispose() };
 }

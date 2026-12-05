@@ -2,6 +2,7 @@ import * as T from 'three';
 import { random } from './geometry.js';
 import { sampleBeaches } from './beach.js';
 import { featureBounds, MAX_WADING_DEPTH, reachesWater } from '../content/terrain.js';
+import { skyPaletteShader } from './daylight.js';
 
 // Bake distances to exposed banks only. A river assembled from several records
 // then has a single continuous bed, including through a bend or an estuary.
@@ -64,7 +65,7 @@ export function bakeWaterField(map, edges) {
     const i = index * 4;
     pixels[i + 1] = Math.round(T.MathUtils.lerp(pixels[i + 1], 255 * clear, bed));
     pixels[i + 2] = Math.round(255 * depth);
-    pixels[i + 3] = Math.round(255 * (1 - 0.78 * clear * bed));
+    pixels[i + 3] = Math.round(255 * (1 - clear * bed));
   });
   const texture = new T.DataTexture(pixels, width, height);
   texture.magFilter = texture.minFilter = T.LinearFilter;
@@ -76,14 +77,15 @@ function rippleTile() {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 512;
   const ctx = canvas.getContext('2d'), rng = random(481);
-  ctx.fillStyle = '#d7e9e5';
+  // R is linear crest brightness.
+  ctx.fillStyle = '#ad0000';
   ctx.fillRect(0, 0, 512, 512);
   ctx.lineJoin = ctx.lineCap = 'round';
   for (let i = 0; i < 82; i++) {
     const x = rng() * 512, z = rng() * 512;
     const w = 3 + rng() * 20;
     const shine = i % 8 === 0;
-    ctx.strokeStyle = shine ? '#ffffff' : i % 3 === 0 ? '#c6ded9' : '#e2efea';
+    ctx.strokeStyle = shine ? '#ff0000' : i % 3 === 0 ? '#900000' : '#c20000';
     ctx.lineWidth = shine ? 2.9 : 1.8;
     for (const ox of [-512, 0, 512]) {
       for (const oz of [-512, 0, 512]) {
@@ -94,8 +96,22 @@ function rippleTile() {
       }
     }
   }
+  // GB hold the slopes of short crossing wave trains. Vary their phase over
+  // the tile so a crest breaks into thin streaks instead of running bank to bank.
+  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const sine = Float32Array.from({ length: 512 }, (_, i) => Math.sin(i * Math.PI / 256));
+  for (let z = 0; z < 512; z++) {
+    for (let x = 0; x < 512; x++) {
+      const a = sine[(10 * x + 2 * z + 63 * sine[(3 * z + x) & 511]) & 511];
+      const b = sine[(2 * x - 14 * z + 48 * sine[(3 * x - z) & 511] + 87) & 511];
+      const c = sine[(6 * x + 8 * z + 39 * sine[(x + 2 * z) & 511] + 209) & 511];
+      const i = (z * 512 + x) * 4;
+      pixels.data[i + 1] = 128 + 125 * (0.65 * a + 0.08 * b + 0.24 * c);
+      pixels.data[i + 2] = 128 + 125 * (0.13 * a - 0.58 * b + 0.26 * c);
+    }
+  }
+  ctx.putImageData(pixels, 0, 0);
   const tile = new T.CanvasTexture(canvas);
-  tile.colorSpace = T.SRGBColorSpace;
   tile.wrapS = tile.wrapT = T.RepeatWrapping;
   tile.anisotropy = 4;
   return tile;
@@ -133,7 +149,7 @@ export function waterGeometry(map, landXs, landZs, spanX, spanZ) {
   return water;
 }
 
-export function addIslandWater(scene, map, edges, xs, zs, waterTime) {
+export function addIslandWater(scene, map, edges, xs, zs, waterTime, skyUniforms) {
   const { texture, spanX, spanZ, hasBeach } = bakeWaterField(map, edges);
   const water = waterGeometry(map, xs, zs, spanX, spanZ);
   const tile = rippleTile();
@@ -141,6 +157,8 @@ export function addIslandWater(scene, map, edges, xs, zs, waterTime) {
   const waderXZ = { value: new T.Vector2(1e6, 1e6) };
   material.addEventListener('dispose', () => tile.dispose());
   material.onBeforeCompile = (shader) => {
+    const { topColor, horizonColor, sunDir, moonDir, night, mask } = skyUniforms;
+    Object.assign(shader.uniforms, { topColor, horizonColor, sunDir, moonDir, night, skyMask: mask });
     shader.uniforms.rippleTile = { value: tile };
     shader.uniforms.waterTime = waterTime;
     shader.uniforms.waderXZ = waderXZ;
@@ -153,8 +171,9 @@ export function addIslandWater(scene, map, edges, xs, zs, waterTime) {
       '#include <begin_vertex>', '#include <begin_vertex>\nwaterXZ = position.xz;'
     );
     shader.fragmentShader = `
+      ${skyPaletteShader}
       varying vec2 waterXZ;
-      uniform sampler2D rippleTile;
+      uniform sampler2D rippleTile, skyMask;
       uniform float waterTime, northShore;
       uniform vec2 waderXZ;
       uniform vec3 riverTint, oceanTint, shallowTint, hazeTint;
@@ -164,9 +183,11 @@ export function addIslandWater(scene, map, edges, xs, zs, waterTime) {
         diffuseColor.rgb *= mix(waterTint, hazeTint, 0.75 * smoothstep(2., 14., northShore - waterXZ.y));
         diffuseColor.a *= field.a;
         vec2 drift = waterXZ / 9.0 + vec2(0.008, -0.012) * waterTime;
-        diffuseColor.rgb *= texture2D(rippleTile, drift).rgb;
+        vec3 swell = texture2D(rippleTile, drift).rgb;
+        diffuseColor.rgb *= swell.r * vec3(1.0, 1.18, 1.14);
         vec2 crossUV = drift * 1.4 + vec2(0.37, -0.52) + vec2(-0.015, 0.008) * waterTime;
-        float crest = smoothstep(0.85, 0.98, texture2D(rippleTile, crossUV).r);
+        vec3 crossSwell = texture2D(rippleTile, crossUV).rgb;
+        float crest = smoothstep(0.85, 0.98, crossSwell.r);
         float glint = crest * smoothstep(-0.5, 0.7, sin(crossUV.x * 13.0 + crossUV.y * 9.0 + waterTime));
         diffuseColor.rgb += vec3(0.07, 0.12, 0.13) * glint;
         float crestDepth = 0.08 + 0.035*sin(waterTime*1.8 + waterXZ.x*2.3 + waterXZ.y*1.3);
@@ -176,7 +197,28 @@ export function addIslandWater(scene, map, edges, xs, zs, waterTime) {
           (1.0-smoothstep(0.02, 0.085, abs(fract(radius*1.8-waterTime*1.6)-0.5)));
         float wash = 0.5*foam + 0.5*ring;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.85,0.93,0.86), wash);
-        diffuseColor.a = mix(diffuseColor.a, 1.0, wash);`);
+        diffuseColor.a = mix(diffuseColor.a, 1.0, wash);`)
+      .replace('#include <opaque_fragment>', `
+        // vViewPosition and normal already include the town or eye-level bend.
+        vec3 eye = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
+        vec3 viewWorld = transformDirectionByInverseViewMatrix(eye, viewMatrix);
+        vec3 waterNormal = transformNormalByInverseViewMatrix(normal, viewMatrix);
+        waterNormal.xz += (swell.gb - 0.5) * 0.29 + (crossSwell.gb - 0.5) * 0.14;
+        waterNormal = normalize(waterNormal);
+        vec3 skyRay = reflect(-viewWorld, waterNormal);
+        float twilight = 1.0 - smoothstep(0.0, 0.6, abs(sunDir.y));
+        vec3 skyLight = skyGradient(skyRay, isOrthographic ? 0.46 : 0.76, twilight);
+        float cloud = texture2D(skyMask, skyMapUV(skyRay), 1.5).r;
+        skyLight = mix(skyLight, cloudColor(twilight), cloud * 0.58);
+        float sunTrail = smoothstep(0.945, 0.998, dot(skyRay, sunDir)) * smoothstep(-0.04, 0.08, sunDir.y);
+        float moonTrail = smoothstep(0.97, 0.999, dot(skyRay, moonDir)) * night;
+        skyLight += (sunTrail * vec3(0.72, 0.46, 0.2) + moonTrail * vec3(0.34, 0.48, 0.76))
+          * (0.36 + 0.64 * crest) * (1.0 - cloud);
+        float grazing = 1.0 - clamp(dot(viewWorld, waterNormal), 0.0, 1.0);
+        float openWater = (1.0 - 0.58 * field.g) * mix(0.72, 1.0, field.r) * field.a;
+        float reflectance = (0.055 + 0.52 * grazing * grazing) * openWater * (1.0 - wash);
+        outgoingLight = mix(outgoingLight, skyLight, reflectance);
+        #include <opaque_fragment>`);
   };
   const mesh = new T.Mesh(water, material);
   mesh.position.y = map.terrain.seaLevel + (hasBeach ? 0.002 : 0);
@@ -188,7 +230,10 @@ export function addIslandWater(scene, map, edges, xs, zs, waterTime) {
     // last sand triangle. Give it a submerged floor instead of exposing sky.
     const floor = new T.Mesh(water, new T.MeshLambertMaterial({ color: '#769d98' }));
     floor.name = 'Submerged ocean floor';
-    floor.position.y = map.terrain.seaLevel - MAX_WADING_DEPTH * 2;
+    // At a grazing angle the visible sand is farther away than the surface
+    // point. Keep the backup below even the deepest authored part of the shelf.
+    const lowestRise = map.terrain.features.reduce((low, feature) => Math.min(low, feature.rise ?? 0), 0);
+    floor.position.y = Math.min(map.terrain.seaLevel - MAX_WADING_DEPTH * 2, map.terrain.baseHeight + lowestRise - 0.1);
     scene.add(floor);
   }
   return (wader) => waderXZ.value.set(wader?.x ?? 1e6, wader?.z ?? 1e6);

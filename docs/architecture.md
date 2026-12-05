@@ -62,6 +62,10 @@ In a version-1 map, optional `terrain` holds `baseHeight`, `seaLevel` and an arr
 
 `client/terrain-contours.js` resolves the exposed land edges after adjoining rivers and terraces meet. Play uses the resulting contours for the ground mesh, cliff faces, shoreline wash, water colour and bank plantings. Bridge landings and ramp joins follow their authored coordinates. `backstage/terrain.js` supplies new records, measurements and overhead map symbols. Both clients read the same map. Backstage edit history and project saves include the entire terrain record.
 
+Water and sky share the day clock’s horizon and zenith colours, sun and moon directions, and cloud mask. The water material reflects the viewing ray about the bent surface normal, perturbed by the two scrolling ripple samples. Sea depth controls how much reflected light reaches the shoreline. The existing water geometry draws the reflection in both cameras. Outdoor civic fixtures and rebuilt activity stations register with the same horizon and shadow deformation as terrain.
+
+`client/contact-shading.js` fits instanced contact patches under visible actors and placed furnishings. Ground height and slope come from the live map, including completed bridges. The view rebuilds furniture instances on a town revision or location change and updates actor instances after posing. [Matched water and grounding captures](visual-polish-results.md)
+
 Play keeps broad meadow colour, bank washes and footprint shading in a map-sized texture. A separate mask selects turf, gravel or paving from a mipmapped four-metre detail tile. Both cameras use the same ground coordinates, including on legacy flat maps. Meadow grass, clover, daisies and stones share four instanced batches. Their seeded positions respect paths, shaped banks and placement footprints. Outdoor edits hide covered plants and restore them when the footprint clears.
 
 [Terrain geometry study at Pine Bluff, Alder River, Cockle Flats and Garden Plaza](evidence/terrain-edges.jpg)

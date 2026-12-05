@@ -75,6 +75,23 @@ function makeSkyMask() {
   return texture;
 }
 
+// The sky and its reflection use the same world directions and clock palette.
+export const skyPaletteShader = `
+  uniform vec3 topColor, horizonColor, sunDir, moonDir;
+  uniform float night;
+  vec2 skyMapUV(vec3 ray) {
+    return vec2(atan(ray.z, ray.x) * 0.15915494 + 0.5, asin(clamp(ray.y, -1.0, 1.0)) * 0.31830989 + 0.5);
+  }
+  vec3 skyGradient(vec3 ray, float highEdge, float twilight) {
+    vec3 sky = mix(horizonColor, topColor, smoothstep(-0.06, highEdge, ray.y));
+    float sunshine = clamp(dot(ray, sunDir), 0.0, 1.0);
+    return mix(sky, vec3(1.0, 0.57, 0.26), pow(sunshine, 8.0) * twilight * (1.0 - night) * 0.52);
+  }
+  vec3 cloudColor(float twilight) {
+    return mix(mix(vec3(1.0, 0.98, 0.9), horizonColor, twilight * 0.46), mix(topColor, horizonColor, 0.55), night);
+  }
+`;
+
 function createSky(scene) {
   const mask = makeSkyMask();
   const uniforms = {
@@ -100,23 +117,17 @@ function createSky(scene) {
         gl_Position = vec4(position.xy, 1.0, 1.0);
       }`,
     fragmentShader: `
-      uniform vec3 topColor, horizonColor, sunDir, moonDir;
+      ${skyPaletteShader}
       uniform sampler2D mask;
-      uniform float night;
       uniform bool firstPerson;
       varying vec2 skyUV;
       varying vec3 worldRay;
       void main() {
         vec3 plate = vec3((skyUV.x - 0.5) * 1.85, (skyUV.y - 0.64) * 1.4, -1.0);
         vec3 ray = normalize(firstPerson ? worldRay : plate);
-        vec2 uv = vec2(atan(ray.z, ray.x) * 0.15915494 + 0.5, asin(clamp(ray.y,-1.0,1.0)) * 0.31830989 + 0.5);
-        vec2 ink = texture2D(mask, uv).rg;
-        float high = smoothstep(-0.06, firstPerson ? 0.76 : 0.46, ray.y);
-        vec3 sky = mix(horizonColor, topColor, high);
-        float sunshine = clamp(dot(ray, sunDir), 0.0, 1.0);
-        vec3 apricot = vec3(1.0, 0.57, 0.26);
+        vec2 ink = texture2D(mask, skyMapUV(ray)).rg;
         float twilight = 1.0 - smoothstep(0.0, 0.6, abs(sunDir.y));
-        sky = mix(sky, apricot, pow(sunshine, 8.0) * twilight * (1.0 - night) * 0.52);
+        vec3 sky = skyGradient(ray, firstPerson ? 0.76 : 0.46, twilight);
         sky += vec3(0.70, 0.63, 0.52) * ink.g * smoothstep(0.5,0.96,night) * smoothstep(-0.01, 0.13, ray.y);
         float sunDist = length(ray - sunDir);
         float moonDist = length(ray - moonDir);
@@ -125,8 +136,7 @@ function createSky(scene) {
         sky = mix(sky, vec3(1.0,0.94,0.75), (1.0 - smoothstep(0.025,0.029,sunDist)) * sunUp);
         sky += vec3(0.12,0.15,0.26) * exp(-moonDist * 25.0) * night;
         sky = mix(sky, vec3(0.83,0.91,1.0), (1.0 - smoothstep(0.030,0.034,moonDist)) * night);
-        vec3 cloud = mix(mix(vec3(1.0,0.98,0.9), horizonColor, twilight * 0.46), mix(topColor, horizonColor, 0.55), night);
-        gl_FragColor = vec4(mix(sky, cloud, ink.r * 0.81),1.0);
+        gl_FragColor = vec4(mix(sky, cloudColor(twilight), ink.r * 0.81),1.0);
         #include <colorspace_fragment>
       }`,
   });
@@ -201,6 +211,7 @@ export function createDaylight(scene, sunLight) {
   }
   return {
     update,
+    skyUniforms: uniforms,
     get nightAmount() {
       return uniforms.night.value;
     },

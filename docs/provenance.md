@@ -11,3 +11,5 @@ Three.js is distributed under MIT. DM Sans and DM Serif Text are distributed und
 The accompanying threejs-game-craft notes were present in the workspace at initialization. Their upstream notices and license files are retained in that directory.
 
 The field facilities, shopkeeper, inventory illustrations, held tools, catch models, underwater habitat, room furnishings and ferry destination were drawn or modelled for Agent Crossing. Template pictures and the baseline acceptance frames are captures of the local game. [Browser playthrough](baseline-acceptance.md)
+
+The photographed lighting in the [first-person enamel study](evidence/first-person-enamel-dusk.jpg) comes from Greg Zaal’s [Kloppenheim 01 HDR panorama](https://polyhaven.com/a/kloppenheim_01), distributed under [CC0](https://polyhaven.com/license). The beach comparisons are local game renders using the town’s procedural sky and ripples.

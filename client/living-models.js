@@ -329,7 +329,7 @@ export function createLivingView(world, looseTool) {
     outdoor.add(line);
     actors.set(actor.id, { actor, model, held: null, tool: null, vest, line, prize: null, find: null });
   }
-  function update(firstPerson = false) {
+  function update(firstPerson = false, horizon) {
     const l = world.living;
     if (!l) return;
     const s = l.state;
@@ -373,7 +373,10 @@ export function createLivingView(world, looseTool) {
       const key = signatures[t.kind]?.(s) ?? true;
       let entry = fixtures.get(t.id);
       if (!entry || key !== entry.key) {
-        if (entry) clear(entry.model);
+        if (entry) {
+          horizon?.untrack(entry.model);
+          clear(entry.model);
+        }
         const model = drawStation(t, s);
         entry = { key, model };
         fixtures.set(t.id, entry);
@@ -381,6 +384,10 @@ export function createLivingView(world, looseTool) {
       }
       entry.model.position.set(t.x, surfaceAt(world.map, t.x, t.z).height, t.z);
       if (t.kind === 'balloon') entry.model.position.y += s.balloon ? Math.sin(world.time * 1.5) * 0.06 : 0;
+      if (horizon && !entry.tracked) {
+        horizon.track(entry.model, t.kind === 'balloon');
+        entry.tracked = true;
+      }
       if (t.kind === 'meadow') {
         moth.visible = s.bugs > 0;
         moth.position.copy(entry.model.position);
