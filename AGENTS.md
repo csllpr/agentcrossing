@@ -10,3 +10,5 @@ Start with [the architecture guide](docs/architecture.md) for the content contra
 - `tests/` exercises the shared runtime and content paths. Use a disposable project for desktop acceptance.
 
 Run `npm ci`, `npm test` and `npm run trace`. Launch the local client with `npm start`. Alder Bay is the default town and Garden Plaza is the compact regression map. Keep the checked-in beds dry. Use saved test starts for repeatable district scenarios.
+
+When you complete a task, commit your changes and push the working branch to its remote.

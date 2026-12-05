@@ -96,22 +96,33 @@ function meadowMaterial(map, size, paths, assets, contours) {
       brush.stroke();
     }
   }
-  // Foot traffic packs a lighter strip along the centre of the dirt. A soft
-  // crossfall leaves a slightly darker shoulder along each straight run.
+  // Paint the shoulders once, then keep the lightest wear at each junction.
+  // Crossing a second centreline gives dirt the same tone as crossing one.
+  const runs = new Path2D();
+  const wearStrips = [];
   for (const { points, width } of paths) {
     for (let i = 1; i < points.length; i++) {
       const [x, z] = points[i - 1], [ex, ez] = points[i];
-      const eastWest = z === ez;
-      const dx = eastWest ? 0 : width / 2, dz = eastWest ? width / 2 : 0;
+      const dx = z === ez ? 0 : width / 2, dz = z === ez ? width / 2 : 0;
+      const rect = [Math.min(x, ex) - dx, Math.min(z, ez) - dz, Math.abs(x - ex) + dx * 2, Math.abs(z - ez) + dz * 2];
+      runs.rect(...rect);
       const wear = ctx.createLinearGradient(x - dx, z - dz, x + dx, z + dz);
-      wear.addColorStop(0, 'rgba(163,128,87,0.16)');
-      wear.addColorStop(0.32, 'rgba(246,221,176,0.20)');
-      wear.addColorStop(0.65, 'rgba(246,221,176,0.20)');
-      wear.addColorStop(1, 'rgba(163,128,87,0.16)');
-      ctx.fillStyle = wear;
-      ctx.fillRect(Math.min(x, ex) - dx, Math.min(z, ez) - dz, Math.abs(x - ex) + dx * 2, Math.abs(z - ez) + dz * 2);
+      wear.addColorStop(0, '#dabf8e');
+      wear.addColorStop(0.32, '#e8cf9e');
+      wear.addColorStop(0.65, '#e8cf9e');
+      wear.addColorStop(1, '#dabf8e');
+      wearStrips.push({ rect, wear });
     }
   }
+  ctx.fillStyle = '#dabf8e';
+  ctx.fill(runs);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighten';
+  for (const { rect, wear } of wearStrips) {
+    ctx.fillStyle = wear;
+    ctx.fillRect(...rect);
+  }
+  ctx.restore();
   for (let i = 0; i < 12000 * density; i++) {
     const x = (rng() - 0.5) * size,
       z = (rng() - 0.5) * size;
