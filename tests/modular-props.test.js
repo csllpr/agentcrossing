@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { Color, Raycaster, Scene, Vector3 } from 'three';
+import { Color, Raycaster, Scene, Triangle, Vector3 } from 'three';
 import { appearanceColor } from '../content/appearance.js';
 import { COTTAGE_STEP } from '../content/plaza-paths.js';
 import { buildingTime } from '../client/building-clock.js';
-import { disposeTree } from '../client/geometry.js';
+import { lighting } from '../client/environment.js';
+import { Clay, disposeTree } from '../client/geometry.js';
 import { createModel } from '../client/models.js';
 import { placementViews } from '../client/placement-view.js';
 import { townHorizon } from '../client/town-horizon.js';
@@ -24,6 +25,29 @@ function containsColor(mesh, hex) {
     if (array[i] === r && array[i + 1] === g && array[i + 2] === b) return true;
   return false;
 }
+
+test('rounded actor and canopy casters keep silhouette errors below a sun shadow texel', () => {
+  const { camera, mapSize } = lighting(new Scene()).shadow;
+  const texel = Math.min((camera.right - camera.left) / mapSize.x, (camera.top - camera.bottom) / mapSize.y);
+  const a = new Vector3(), b = new Vector3(), c = new Vector3(), normal = new Vector3();
+  for (const radius of [0.5, 1.3]) {
+    const clay = new Clay();
+    clay.ball([0, 0, 0], [radius, radius, radius], 'white');
+    const [geometry] = clay.shapes;
+    const points = geometry.attributes.position;
+    let maxError = 0;
+    for (let i = 0; i < points.count; i += 3) {
+      a.fromBufferAttribute(points, i);
+      b.fromBufferAttribute(points, i + 1);
+      c.fromBufferAttribute(points, i + 2);
+      // In the face-normal direction the ideal sphere reaches exactly radius.
+      Triangle.getNormal(a, b, c, normal);
+      maxError = Math.max(maxError, radius - normal.dot(a));
+    }
+    assert.ok(maxError < texel, `Radius ${radius} m has a ${maxError} m silhouette error`);
+    geometry.dispose();
+  }
+});
 
 test('renovating a shared cottage keeps its twin, shadow and window lighting in the scene', async () => {
   const house = await assetRecord('house');

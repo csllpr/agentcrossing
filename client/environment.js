@@ -187,6 +187,7 @@ export function landscape(scene, map, assets, skyUniforms) {
       [x, 0.33 + rng() * 0.12, z],
       [0.71 + rng() * 0.2, 0.65 + rng() * 0.22, 0.61],
       ['#80a669', '#86aa6f', '#91b574'][Math.floor(rng() * 3)],
+      [], 20,
     );
   }
   for (let i = 0; i < 19; i++) {
@@ -203,6 +204,7 @@ export function landscape(scene, map, assets, skyUniforms) {
         [x + xx * s, yy * s, z + zz * s],
         [1.1 * s * ss, 1.03 * s * ss, s * ss],
         ['#86ae85', '#87b082', '#95b787'][i % 3],
+        [], 12,
       );
     }
   }
@@ -212,6 +214,7 @@ export function landscape(scene, map, assets, skyUniforms) {
       [x, -0.74, -d - 25 - rng() * 7],
       [8 + rng() * 6, 4 + rng() * 4, 8],
       ['#91b5a4', '#a2c1ab', '#90b4a2'][i % 3],
+      [], 12,
     );
   }
   function fence(x, z, count) {
@@ -235,7 +238,7 @@ export function landscape(scene, map, assets, skyUniforms) {
       const x = side * (w + 1 + rng() * 2),
         z = -d + i * 1.36;
       if (onPlazaPath(paths, x, z, 1.25)) continue;
-      b.ball([x, 0.29, z], [0.82 + rng() * 0.4, 0.63 + rng() * 0.5, 0.88], i % 2 ? '#91b671' : '#83a96a');
+      b.ball([x, 0.29, z], [0.82 + rng() * 0.4, 0.63 + rng() * 0.5, 0.88], i % 2 ? '#91b671' : '#83a96a', [], 20);
     }
   }
   const surround = group(scene);

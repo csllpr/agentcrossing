@@ -60,7 +60,7 @@ function makeBuffers(horizon, renderer) {
     type: floatTarget ? T.HalfFloatType : T.UnsignedByteType, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthBuffer: false,
   });
   const filtered = half.clone();
-  const noise = generateMagicSquareNoise();
+  const noise = generateMagicSquareNoise(5);
   const uniforms = T.UniformsUtils.clone(GTAOShader.uniforms);
   uniforms.tDepth.value = guide.depthTexture;
   uniforms.tNormal.value = guide.texture;
@@ -92,9 +92,12 @@ function makeBuffers(horizon, renderer) {
         if (center.a == 0.0) { gl_FragColor = vec4(1, 0, 0, 0); return; }
         vec3 n = unpackAoNormal(center.gb);
         float sum = 0.0, weight = 0.0;
-        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+        // The rotation noise repeats every five half-resolution pixels. Average
+        // one complete tile on continuous surfaces so its pattern doesn't print
+        // through eaves, garments and other broad contact shadows.
+        for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
           vec4 tap = unpackField(texelFetch(field, clamp(p + ivec2(x,y), ivec2(0), edge), 0));
-          float w = float((2 - abs(x)) * (2 - abs(y))) * surfaceWeight(tap, center.a, n);
+          float w = surfaceWeight(tap, center.a, n);
           sum += tap.r * w; weight += w;
         }
         gl_FragColor = packField(sum / max(weight, 0.0001), center.gb, center.a);
@@ -123,7 +126,8 @@ function makeBuffers(horizon, renderer) {
         if (d >= 1.0) discard;
         float z = -(perspective ? perspectiveDepthToViewZ(d, clipRange.x, clipRange.y)
                                : orthographicDepthToViewZ(d, clipRange.x, clipRange.y));
-        vec3 n = normalize(texelFetch(normals, p, 0).rgb * 2.0 - 1.0);
+        vec4 guide = texelFetch(normals, p, 0);
+        vec3 n = normalize(guide.rgb * 2.0 - 1.0);
         ivec2 size = textureSize(field, 0);
         vec2 coord = screenUv * vec2(size) - 0.5;
         ivec2 base = ivec2(floor(coord));
@@ -134,10 +138,13 @@ function makeBuffers(horizon, renderer) {
           float w = (x == 0 ? 1.0 - f.x : f.x) * (y == 0 ? 1.0 - f.y : f.y) * surfaceWeight(tap, z, n);
           sum += (1.0 - tap.r) * w; weight += w;
         }
-        float shadow = sum / max(weight, 0.001) * (1.0 - smoothstep(25.0, 42.0, z));
+        // Fade a poorly represented silhouette instead of amplifying a nearly
+        // rejected half-resolution neighbour into a full-strength contact.
+        float shadow = sum / max(weight, 0.25) * (1.0 - smoothstep(25.0, 42.0, z));
         if (shadow < 0.001) discard;
         // Omitted opaque foreground (including water) already owns its depth in the beauty pass.
-        gl_FragDepth = max(0.0, d - 0.000001);
+        float halfPixelDepth = exp2(guide.a * 255.0 / 8.0 - 24.0);
+        gl_FragDepth = max(0.0, d - halfPixelDepth - 0.00000012);
         gl_FragColor = vec4(vec3(1.0 - 0.76 * shadow), 1.0);
         #include <colorspace_fragment>
       }`,
@@ -159,6 +166,17 @@ function makeBuffers(horizon, renderer) {
     const key = material.side + (bent ? 3 : 0);
     if (!normals.has(key)) {
       const normal = new T.MeshNormalMaterial({ side: material.side, blending: T.NoBlending });
+      normal.onBeforeCompile = (shader) => {
+        // A single guide depth is tested against every MSAA sample of the
+        // receiver. Round the triangle's depth extent up in eighth-stops
+        // from 2^-24 so the guide's spare byte bounds every covered sample.
+        // Eight steps per octave cover a 24-bit depth buffer. Round up to
+        // enclose the nearest sample after quantization.
+        shader.fragmentShader = shader.fragmentShader.replace(/}\s*$/, `
+          float halfPixelDepth = 0.5 * fwidth(gl_FragCoord.z);
+          gl_FragColor.a = ceil(8.0 * (log2(max(halfPixelDepth, exp2(-24.0))) + 24.0)) / 255.0;
+        }`);
+      };
       if (bent) horizon.bendAuxiliaryMaterial(normal);
       normals.set(key, normal);
     }

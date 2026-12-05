@@ -54,9 +54,10 @@ function orchardTree(r) {
     [0.19, 1.85],
     [0.14, 2.43],
   ];
+  const trunkSectors = 40;
   const trunk = new T.LatheGeometry(
     profile.map(([x, y]) => new T.Vector2(x, y)),
-    20,
+    trunkSectors,
   );
   const positions = trunk.attributes.position;
   for (let i = 0; i < positions.count; i++) {
@@ -66,6 +67,10 @@ function orchardTree(r) {
     const flare = 1 + 0.31 * Math.max(0, Math.cos(5 * Math.atan2(z, x))) * Math.exp(-4 * y);
     positions.setXYZ(i, x * flare - 0.12 * Math.sin(2 * y), y, z * flare + 0.03 * y);
   }
+  // LatheGeometry splits its UV seam. Clay uses vertex colours, so join the
+  // last strip to the first before deriving smooth normals for the flared trunk.
+  const seam = trunkSectors * profile.length;
+  for (let i = 0; i < trunk.index.count; i++) trunk.index.setX(i, trunk.index.getX(i) % seam);
   trunk.computeVertexNormals();
   b.piece(trunk, r.bark, [0, 0, 0]);
   // Short arcs follow the actual rings of the trunk, so the bark grain
@@ -81,9 +86,9 @@ function orchardTree(r) {
   ]) {
     let previous;
     for (let j = 0; j < 4; j++) {
-      const sector = (start + j) % 20;
+      const sector = ((start + j) % 20) * (trunkSectors / 20);
       const i = sector * profile.length + row;
-      const angle = (sector * Math.PI) / 10;
+      const angle = (sector * 2 * Math.PI) / trunkSectors;
       const point = [
         positions.getX(i) + 0.007 * Math.sin(angle),
         positions.getY(i) + Math.sin((j * Math.PI) / 3) * 0.012,
@@ -118,7 +123,7 @@ function orchardTree(r) {
   const up = new T.Vector3(0, 1, 0);
   for (const [index, bough] of boughs.entries()) {
     const [x, y, z, rx, ry, rz, tone] = bough;
-    b.ball([x, y, z], [rx, ry, rz], r.leaves[tone], [], 16);
+    b.ball([x, y, z], [rx, ry, rz], r.leaves[tone]);
     const flash = r.flashes?.[tone] ?? new T.Color(r.leaves[tone]).lerp(new T.Color('#d6dfa6'), 0.12);
     for (let j = 0; j < 16; j++) {
       const ny = -0.32 + (1.27 * (j + rng() * 0.65)) / 16;
@@ -165,7 +170,7 @@ function orchardTree(r) {
     [1.75, 2.79, 0.25],
   ]) {
     b.stick([x, y + 0.09, z], [x + 0.055, y + 0.33, z - 0.055], 0.026, r.bark, 0.018);
-    b.ball([x, y, z], [0.226, 0.213, 0.22], r.fruit, [], 12);
+    b.ball([x, y, z], [0.226, 0.213, 0.22], r.fruit);
     b.ball([x + 0.012, y + 0.2, z], [0.057, 0.023, 0.051], '#83934f', [], 8);
     b.ball([x + 0.105, y + 0.24, z + 0.01], [0.134, 0.032, 0.057], r.leaves[1], [0.12, 0, 0.38], 8);
   }
@@ -176,7 +181,7 @@ function orchardTree(r) {
 function can(r, look = {}) {
   const root = group(),
     b = new Clay();
-  b.cylinder([0, 0.27, 0], 0.265, 0.22, 0.49, r.metal, 20);
+  b.cylinder([0, 0.27, 0], 0.265, 0.22, 0.49, r.metal, 32);
   b.curve(
     [
       [-0.17, 0.17, 0],
@@ -188,14 +193,14 @@ function can(r, look = {}) {
     0.046,
     r.metal,
   );
-  b.stick([0.13, 0.15, 0.02], [0.56, 0.51, 0.02], 0.085, r.metal, 0.051, 12);
+  b.stick([0.13, 0.15, 0.02], [0.56, 0.51, 0.02], 0.085, r.metal, 0.051, 20);
   // Bake the enamel first so equipping a differently dyed instance can update
   // just those vertices. The first-person copy shares this geometry.
   const enamelVertices = b.shapes.reduce((n, shape) => n + shape.attributes.position.count, 0);
   b.ring([0, 0.515, 0], 0.255, 0.029, r.rim);
-  b.cylinder([0, 0.501, 0], 0.236, 0.236, 0.013, r.inside, 20);
+  b.cylinder([0, 0.501, 0], 0.236, 0.236, 0.013, r.inside, 32);
   b.ring([0, 0.06, 0], 0.215, 0.025, r.rim);
-  b.stick([0.51, 0.47, 0.02], [0.61, 0.56, 0.02], 0.055, r.rim, 0.116, 16);
+  b.stick([0.51, 0.47, 0.02], [0.61, 0.56, 0.02], 0.055, r.rim, 0.116, 24);
   const enamel = b.finish(root);
   enamel.material = new T.MeshPhongMaterial({ vertexColors: true, specular: '#747e78', shininess: 34 });
   let current = r.metal;

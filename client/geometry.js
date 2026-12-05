@@ -34,7 +34,11 @@ export class Clay {
     const g = base('box' + r, () => (r ? new RoundedBoxGeometry(1, 1, 1, 1, r) : new T.BoxGeometry(1, 1, 1)));
     this.piece(g, c, p, dim, rot);
   }
-  ball(p, dim, c, rot = [0, 0, 0], segments = 12) {
+  ball(p, dim, c, rot = [0, 0, 0], segments) {
+    // Chord error scales with radius / segments². A one-metre radius needs
+    // 32 sides to keep the equatorial outline within 5 mm of the circle.
+    // Multiples of four keep each authored axis extremum on the mesh.
+    segments ??= T.MathUtils.clamp(4 * Math.ceil(8 * Math.sqrt(Math.max(...dim))), 12, 32);
     this.piece(
       base('sphere' + segments, () => new T.SphereGeometry(1, segments, Math.max(5, segments / 2))),
       c,
@@ -67,13 +71,22 @@ export class Clay {
       new T.Quaternion().setFromUnitVectors(v(0, 1, 0), dir.normalize()),
     );
   }
-  curve(points, r, c) {
-    const g = new T.TubeGeometry(new T.CatmullRomCurve3(points.map((p) => v(...p))), 14, r, 6, false);
+  curve(points, r, c, tipColor) {
+    const path = new T.CatmullRomCurve3(points.map((p) => v(...p)));
+    const steps = Math.max(14, (points.length - 1) * 6), sides = r < 0.03 ? 6 : 12;
+    const g = new T.TubeGeometry(path, steps, r, sides, false);
     this.piece(g, c, [0, 0, 0]);
+    if (tipColor !== undefined) {
+      // Align the hemisphere's equator to the tube's terminal ring. Their
+      // vertices and normals meet exactly across the change in colour.
+      const frame = new T.Matrix4().makeBasis(g.normals[steps], g.tangents[steps], g.binormals[steps].clone().negate());
+      const cap = base('tubeCap' + sides, () => new T.SphereGeometry(1, sides, 4, 0, 2 * Math.PI, 0, Math.PI / 2));
+      this.piece(cap, tipColor, points.at(-1), [r, r, r], [], new T.Quaternion().setFromRotationMatrix(frame));
+    }
     g.dispose();
   }
   ring(p, r, thickness, c, rot = [Math.PI / 2, 0, 0]) {
-    const g = new T.TorusGeometry(r, thickness, 6, 24);
+    const g = new T.TorusGeometry(r, thickness, 8, r < 0.2 ? 24 : 32);
     this.piece(g, c, p, [1, 1, 1], rot);
     g.dispose();
   }

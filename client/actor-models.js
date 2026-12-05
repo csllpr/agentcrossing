@@ -41,8 +41,8 @@ function tabbyFeatures(b, r) {
     ],
     0.088,
     r.fur,
+    r.stripes,
   );
-  b.ball([0.34, 0.99, -0.57], [0.09, 0.095, 0.087], r.stripes);
 }
 
 function villagerFace(b, r) {
@@ -124,9 +124,10 @@ function top(b, style, color, trim, r, cat) {
   const width = cat ? 0.37 : 0.31;
   const front = cat ? 0.306 : 0.237;
   if (style === 'apron') {
-    b.ball([0, 0.77, 0], [width, cat ? 0.46 : 0.385, front], r.cream ?? '#f2e7d2');
-    b.cylinder([0, 0.71, 0], width * 0.77, width, 0.48, color, 18);
-    b.box([0, 0.76, width * 0.875], [0.24, 0.15, 0.045], trim, 0.13, [-0.16, 0, 0]);
+    // The shirt fits inside the tapered waist all the way around the apron.
+    b.ball([0, 0.77, 0], [width * 0.875, cat ? 0.46 : 0.385, front], r.cream ?? '#f2e7d2');
+    b.cylinder([0, 0.71, 0], width * 0.85, width, 0.48, color, 32);
+    b.box([0, 0.76, width * 0.915], [0.24, 0.15, 0.045], trim, 0.13, [-0.16, 0, 0]);
     for (const side of [-1, 1]) {
       const x = side * width * 0.445;
       b.box([x, 1, front * 0.8], [0.08, 0.27, 0.07], color, 0.13, [0.23, 0, 0]);
@@ -155,7 +156,7 @@ function top(b, style, color, trim, r, cat) {
 function limbs(leg, arm, side, r, look, cat) {
   if (cat) {
     leg.ball([0, -0.165, 0.026], [0.118, 0.215, 0.137], r.fur);
-    leg.ball([0, -0.31, 0.055], [0.133, 0.129, 0.166], r.cream);
+    leg.ball([0, -0.351, 0.055], [0.133, 0.129, 0.166], r.cream);
     if (look.topStyle === 'apron') {
       arm.ball([side * 0.035, -0.14, 0.05], [0.108, 0.202, 0.109], r.fur, [0.24, 0, side * 0.19]);
     } else {
@@ -168,7 +169,7 @@ function limbs(leg, arm, side, r, look, cat) {
     }
   } else {
     leg.ball([0, -0.132, 0], [0.095, 0.164, 0.1], r.skin);
-    leg.ball([0, -0.313, 0.034], [0.118, 0.116, 0.158], r.boots);
+    leg.ball([0, -0.324, 0.034], [0.118, 0.116, 0.158], r.boots);
     const sleeve = look.topStyle === 'apron' ? '#f2e7d2' : look.topColor;
     const length = look.topStyle === 'cardigan' ? 0.19 : 0.145;
     arm.ball([side * 0.048, -0.1, 0], [0.105, length, 0.115], sleeve, [0, 0, side * 0.21]);

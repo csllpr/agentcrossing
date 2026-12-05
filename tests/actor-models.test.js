@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Group } from 'three';
+import { Box3, Group } from 'three';
 import { tabby, villager } from '../client/actor-models.js';
 import { animateActor } from '../client/models.js';
 import { disposeTree } from '../client/geometry.js';
@@ -14,6 +14,7 @@ for (const [file, build] of [['player', villager], ['gardener', tabby]]) {
     const actor = build(recipe, defaults);
     const neighbour = build(recipe, defaults);
     const { body, legs, arms, grip, setAppearance } = actor.userData;
+    for (const leg of legs) assert.ok(Math.abs(new Box3().setFromObject(leg, true).min.y) < 1e-6, 'Idle foot touches the floor');
     const torso = body.children.find((o) => o.isMesh);
     const reference = neighbour.userData.body.children.find((o) => o.isMesh).geometry;
     const tool = new Group();

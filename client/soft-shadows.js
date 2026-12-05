@@ -34,17 +34,42 @@ const pcss = `
   const vec2 blockerDisk[12] = ${disk(12)};
   const vec2 filterDisk[25] = ${disk(25)};
 
+  float sunDepth(sampler2D depths, vec2 uv) {
+    float z = texture2D(depths, uv).r;
+    #ifdef USE_REVERSED_DEPTH_BUFFER
+      return 1.0 - z;
+    #else
+      return z;
+    #endif
+  }
+
+  // Raw depth is nearest filtered. Interpolate the four visibility comparisons
+  // so moving across a texel changes coverage continuously, including at contact.
+  float sunCoverage(sampler2D depths, vec2 mapSize, vec3 receiver, vec2 slope, vec2 uv) {
+    vec2 pixel = uv * mapSize - 0.5;
+    vec2 texel = 1.0 / mapSize;
+    vec2 base = (floor(pixel) + 0.5) * texel;
+    float z = receiver.z + dot(slope, base - receiver.xy);
+    vec2 dz = slope * texel;
+    vec4 lit = step(z + vec4(0.0, dz.x, dz.y, dz.x + dz.y), vec4(
+      sunDepth(depths, base), sunDepth(depths, base + vec2(texel.x, 0.0)),
+      sunDepth(depths, base + vec2(0.0, texel.y)), sunDepth(depths, base + texel)
+    ));
+    vec2 f = fract(pixel);
+    return mix(mix(lit.x, lit.y, f.x), mix(lit.z, lit.w, f.x), f.y);
+  }
+
   float filteredSunShadow(sampler2D depths, vec2 mapSize, float intensity, float bias, float radius, vec4 coord) {
     vec3 receiver = coord.xyz / coord.w;
-    if (any(lessThan(receiver, vec3(0.0))) || any(greaterThan(receiver, vec3(1.0)))) return 1.0;
     #ifdef USE_REVERSED_DEPTH_BUFFER
       receiver.z = 1.0 - receiver.z;
     #endif
-    receiver.z += bias;
 
     // Compare each tap against the receiver plane at that tap. A sloping path must
     // not become its own blocker as the disk expands across the shadow map.
     vec3 dx = dFdx(receiver), dy = dFdy(receiver);
+    if (any(lessThan(receiver, vec3(0.0))) || any(greaterThan(receiver, vec3(1.0)))) return 1.0;
+    receiver.z += bias;
     float det = dx.x * dy.y - dy.x * dx.y;
     vec2 slope = abs(det) > 1e-10 ? vec2(dx.z * dy.y - dy.z * dx.y, dx.x * dy.z - dy.x * dx.z) / det : vec2(0.0);
     slope = clamp(slope, -8.0, 8.0);
@@ -52,27 +77,42 @@ const pcss = `
     vec2 searchRadius = 0.48 * sunShadowMetric.xy;
     float blockers = 0.0, totalGap = 0.0;
     for (int i = 0; i < 12; i++) {
-      vec2 offset = blockerDisk[i] * searchRadius;
-      float z = texture2D(depths, receiver.xy + offset).r;
-      #ifdef USE_REVERSED_DEPTH_BUFFER
-        z = 1.0 - z;
-      #endif
-      float gap = receiver.z + dot(slope, offset) - z;
+      vec2 uv = receiver.xy + blockerDisk[i] * searchRadius;
+      vec2 center = (floor(uv * mapSize) + 0.5) / mapSize;
+      float gap = receiver.z + dot(slope, center - receiver.xy) - sunDepth(depths, center);
       if (gap > 0.0) { totalGap += gap; blockers += 1.0; }
     }
-    if (blockers == 0.0) return 1.0;
     // A directional area light gives a penumbra proportional to the blocker
     // separation along its rays. Use an art-directed apparent radius of six degrees.
-    float penumbra = min(0.48, 0.105 * sunShadowMetric.z * totalGap / blockers);
-    vec2 footprint = max(0.85 / mapSize, penumbra * sunShadowMetric.xy);
+    float penumbra = min(0.48, 0.105 * sunShadowMetric.z * totalGap / max(1.0, blockers));
+    vec2 footprint = penumbra * sunShadowMetric.xy;
+    float radiusInTexels = max(footprint.x * mapSize.x, footprint.y * mapSize.y);
+
+    // At grazing incidence a single shadow texel stretches across a wall.
+    // Average along the receiver's constant-depth tangent to smooth the raster
+    // staircase without spreading it further down the wall.
+    vec2 gradient = slope / mapSize;
+    vec2 tangent = vec2(-gradient.y, gradient.x) / max(length(gradient), 1e-12);
+    float incline = length(slope * sunShadowMetric.z * sunShadowMetric.xy);
+    float grazingRadius = 2.3 * smoothstep(0.9, 2.2, incline);
+    vec2 spread = tangent / mapSize * max(0.0, grazingRadius - radiusInTexels);
+    // A narrow caster may lie between the blocker-search taps. Even if the
+    // search misses it, resolve the contact edge in the four adjacent texels.
+    if (radiusInTexels < 0.25) {
+      float lit = sunCoverage(depths, mapSize, receiver, slope, receiver.xy);
+      if (grazingRadius > 0.25) {
+        lit = 0.26 * lit + 0.22 * (
+          sunCoverage(depths, mapSize, receiver, slope, receiver.xy + 0.45 * spread) +
+          sunCoverage(depths, mapSize, receiver, slope, receiver.xy - 0.45 * spread)) + 0.15 * (
+          sunCoverage(depths, mapSize, receiver, slope, receiver.xy + 0.86 * spread) +
+          sunCoverage(depths, mapSize, receiver, slope, receiver.xy - 0.86 * spread));
+      }
+      return mix(1.0, lit, intensity);
+    }
     float lit = 0.0;
     for (int i = 0; i < 25; i++) {
-      vec2 offset = filterDisk[i] * footprint;
-      float z = texture2D(depths, receiver.xy + offset).r;
-      #ifdef USE_REVERSED_DEPTH_BUFFER
-        z = 1.0 - z;
-      #endif
-      lit += step(receiver.z + dot(slope, offset), z);
+      vec2 offset = filterDisk[i] * footprint + spread * dot(tangent, filterDisk[i]);
+      lit += sunCoverage(depths, mapSize, receiver, slope, receiver.xy + offset);
     }
     return mix(1.0, lit / 25.0, intensity);
   }

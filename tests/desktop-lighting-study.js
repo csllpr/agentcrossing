@@ -16,12 +16,14 @@ if (!folder) throw Error('Usage: node tests/desktop-lighting-study.js <output-di
 const root = resolve(folder), base = process.env.PLAZA_URL || 'http://127.0.0.1:4173';
 await mkdir(root, { recursive: true });
 const features = ['cottageBounce', 'softShadows', 'ambientOcclusion', 'volumetricLighting'];
+const combinations = { regular: [], high: features, 'ao-and-shadows': ['ambientOcclusion', 'softShadows'] };
 const cases = [
   ['cottage-noon', 'garden-plaza', 'town', 720, ['regular', 'cottageBounce']],
   ['cottage-dusk', 'garden-plaza', 'first-person', 1080, ['regular', 'cottageBounce', 'high']],
   ['canopy', 'east-orchard', 'town', 720, ['regular', 'softShadows']],
   ['market', 'market-square', 'town', 720, ['regular', 'ambientOcclusion', 'high']],
-  ['hall', 'market-square', 'first-person', 720, ['regular', 'ambientOcclusion']],
+  ['hall', 'market-square', 'first-person', 720, ['regular', 'ambientOcclusion', 'ao-and-shadows']],
+  ['paving', 'market-square', 'first-person', 720, ['ao-and-shadows']],
   ['orchard-sunrise', 'east-orchard', 'first-person', 420, ['regular', 'volumetricLighting', 'high']],
 ];
 if (values.case) assert.ok(cases.some(([id]) => id === values.case), 'Unknown lighting case');
@@ -49,10 +51,10 @@ try {
         await delay(50);
       }
       for (let i = 0; i < 5; i++) await page.clock.fastForward(125);
-      if (id === 'hall') {
+      if (id === 'hall' || id === 'paving') {
         await page.mouse.move(900, 500);
         await page.mouse.down();
-        await page.mouse.move(523, 453);
+        await page.mouse.move(523, id === 'paving' ? 647 : 453);
         await page.mouse.up();
         await page.clock.fastForward(125);
       }
@@ -64,13 +66,13 @@ try {
     const runs = [];
     for (let round = 0; round < (values.profile ? 3 : 1); round++) {
       for (const mode of round % 2 ? [...modes].reverse() : modes) {
-        await page.evaluate(({ mode, features }) => {
+        const enabled = combinations[mode] ?? [mode];
+        await page.evaluate(({ enabled, features }) => {
           for (const key of features) {
             const box = document.querySelector('.play-settings input[name="' + key + '"]');
-            const enabled = mode === key || mode === 'high';
-            if (box.checked !== enabled) box.click();
+            if (box.checked !== enabled.includes(key)) box.click();
           }
-        }, { mode, features });
+        }, { enabled, features });
         await page.waitForTimeout(550);
         const timing = values.profile ? await page.evaluate(measureGpu) : {};
         const s = await page.evaluate(() => window.__playStats.snapshot());
@@ -78,7 +80,7 @@ try {
         assert.deepEqual(s.player, pose.player);
         assert.equal(s.time, pose.time);
         assert.equal(s.clockMinutes, minute);
-        for (const key of features) assert.equal(s.settings[key], mode === key || mode === 'high');
+        for (const key of features) assert.equal(s.settings[key], enabled.includes(key));
         const canvas = page.locator('canvas.world-canvas');
         const gl = await canvas.evaluate((c) => {
           const ctx = c.getContext('webgl2');
