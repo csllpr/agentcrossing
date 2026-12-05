@@ -8,6 +8,10 @@ const defaults = {
   renderScale: 1,
   shadows: true,
   planarReflections: false,
+  cottageBounce: false,
+  softShadows: false,
+  ambientOcclusion: false,
+  volumetricLighting: false,
   volume: 0.5,
   timeOfDay: 720,
   timeScale: 60,
@@ -18,6 +22,7 @@ test('missing or invalid Play preferences restore individual defaults', () => {
   assert.deepEqual(
     normalizeSettings({
       view: 'walking', curve: '1', renderScale: 7, shadows: 'yes', planarReflections: 'true', volume: null,
+      cottageBounce: 1, softShadows: 'yes', ambientOcclusion: 'true', volumetricLighting: [],
     }),
     defaults,
   );
@@ -31,6 +36,10 @@ test('valid zero and false preferences survive and numeric controls stay in rang
     renderScale: 0.75,
     shadows: false,
     planarReflections: true,
+    cottageBounce: true,
+    softShadows: true,
+    ambientOcclusion: true,
+    volumetricLighting: true,
     volume: 0,
   };
   assert.deepEqual(normalizeSettings(flatMuted), flatMuted);

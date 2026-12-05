@@ -22,6 +22,8 @@ Measured 5 December 2026 on game revision `61f7b80`, in foreground Chrome 158.0.
 
 Across seven stationary regular-settings cases, GPU p95 ranged from 3.02 ms in Garden Plaza to 4.74 ms at noon in the first-person beach view. Each case used 120 asynchronous GPU queries. The walking runs establish the regular baseline for these routes. The [Cockle Beach planar reflection experiment](planar-reflections.md) compares an optional graphics setting against regular at this resolution.
 
+The [four optional lighting effects](lighting-options.md) were also measured independently and together, including the cost of their geometry and fullscreen passes.
+
 ## Reproduce
 
 Start the local host with a disposable project as described in the README. Run one foreground Chrome workload at a time. The 1080p drivers include the toolbar in a 1920 × 1142 viewport at device scale factor 1 and verify the actual WebGL buffer size.

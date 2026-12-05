@@ -313,3 +313,5 @@
 .settings-speed select {
   max-width: 65%;
 }
+
+.settings-line-toggle:has(input:disabled) { opacity: .55; }

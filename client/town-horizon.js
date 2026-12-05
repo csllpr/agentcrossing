@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { surface } from './geometry.js';
+import { compileSoftShadows, setSoftShadows } from './soft-shadows.js';
 import { WATER_REFLECTION_LAYER } from './planar-water.js';
 
 // Both passes use the same deformation. A round flat area around the
@@ -27,6 +28,7 @@ function bendMaterial(material, uniforms) {
   material.customProgramCacheKey = () => key + '/world-curve';
   material.onBeforeCompile = function (shader, renderer) {
     originalCompile.call(this, shader, renderer);
+    compileSoftShadows(shader, renderer);
     Object.assign(shader.uniforms, uniforms);
     shader.fragmentShader = `
       #ifdef WATER_MIRROR_CURVE
@@ -214,5 +216,10 @@ export function townHorizon(scene, placements, actors, map) {
       }
     }
   }
-  return { update, track, untrack, setPlanarEnabled, setReflectionView, dispose: () => depth.dispose() };
+  return {
+    update, track, untrack, setSoftShadows, setPlanarEnabled, setReflectionView,
+    usesBend: (material) => visited.has(material),
+    bendAuxiliaryMaterial: (material) => bendMaterial(material, uniforms),
+    dispose: () => depth.dispose(),
+  };
 }

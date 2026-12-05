@@ -3,6 +3,8 @@ import { createLivingView } from './living-models.js';
 import { createTownLifeView } from './town-life-view.js';
 import { createContactShading } from './contact-shading.js';
 import { formatTime } from '../sim/day-clock.js';
+import { createAmbientOcclusion } from './ambient-occlusion.js';
+import { createVolumetricLighting } from './volumetric-lighting.js';
 import { createDaylight } from './daylight.js';
 import { buildingTime } from './building-clock.js';
 import * as T from 'three';
@@ -64,6 +66,7 @@ export async function mountPlay(
   const baseMap = project.maps.find((record) => record.id === map.id);
   const sunLight = lighting(scene);
   const daylight = createDaylight(scene, sunLight);
+  const volume = createVolumetricLighting(renderer, sunLight, daylight, map.terrain?.baseHeight ?? 0);
   const { updateWater, clearMeadow, setPlanarReflections, reflectionPasses } =
     landscape(scene, baseMap, project.assets, daylight.skyUniforms);
   const surface = (p) => surfaceAt(map, p.x, p.z);
@@ -106,6 +109,7 @@ export async function mountPlay(
     world.residents.find((r) => r.id === focusId);
   const updateContacts = createContactShading(scene, world, player, residents);
   const horizon = townHorizon(scene, fixed, [player, ...residents.map((v) => v.model)], map);
+  const occlusion = createAmbientOcclusion(renderer, scene, horizon);
   let updateBuildings = buildingTime(scene);
   const townView = createTownLifeView(scene, world, { player, residents, clearMeadow, horizon });
   const forward = new T.Vector3(0, 0, -1);
@@ -202,7 +206,10 @@ export async function mountPlay(
     if (renderer.getPixelRatio() !== next.renderScale) renderer.setPixelRatio(next.renderScale);
     renderer.shadowMap.enabled = next.shadows;
     sunLight.castShadow = next.shadows;
+    horizon.setSoftShadows(next.softShadows && next.shadows, renderer, sunLight);
     setPlanarReflections?.(next.planarReflections, horizon);
+    occlusion.setEnabled(next.ambientOcclusion);
+    if (!next.volumetricLighting || !next.shadows) volume.dispose();
     audio.setVolume(next.volume);
     ui.classList.toggle('at-eye-level', atEyeLevel);
     const helpMarkup = atEyeLevel
@@ -356,6 +363,7 @@ export async function mountPlay(
       terrain: p.location && p.location !== 'outdoors' ? p.location : kind,
     };
   };
+  let renderFrameStart = renderer.info.render.frame;
   const snapshot = () => ({
     mapId: map.id,
     startId: startId || null,
@@ -384,11 +392,11 @@ export async function mountPlay(
     height: canvas.height,
     renderer: graphics,
     pixelRatio: renderer.getPixelRatio(),
-    reflectionPasses: reflectionPasses?.(renderer) ?? 0,
+    reflectionPasses: reflectionPasses?.(renderFrameStart) ?? 0,
     drawCalls: renderer.info.render.calls,
     triangles: renderer.info.render.triangles,
   });
-  canvas.__metrics = { intervals, snapshot };
+  canvas.__metrics = { intervals, snapshot, beforeRender: null, afterRender: null };
   window.__playStats = canvas.__metrics;
   let lastWalkTarget, walkLabel;
   let previousLocation,
@@ -558,10 +566,20 @@ export async function mountPlay(
     }
     livingView.update(camera === firstPerson.camera, horizon);
     updateMarket();
-    townView.update();
+    townView.update(preferences.cottageBounce);
     if (!livingView.underwaterScene) updateContacts(preferences.shadows);
+    renderFrameStart = renderer.info.render.frame;
     renderer.info.reset();
-    renderer.render(livingView.underwaterScene || scene, camera);
+    const renderScene = livingView.underwaterScene || scene;
+    canvas.__metrics.beforeRender?.(renderer);
+    if (renderScene === scene) occlusion.update(camera);
+    if (preferences.volumetricLighting && preferences.shadows && world.player.location === 'outdoors' &&
+        renderScene === scene && daylight.skyUniforms.sunDir.value.y > -0.08) {
+      volume.render(scene, camera);
+    } else {
+      renderer.render(renderScene, camera);
+    }
+    canvas.__metrics.afterRender?.(renderer);
     raf = requestAnimationFrame(frame);
   }
   frame(performance.now());
@@ -576,7 +594,10 @@ export async function mountPlay(
     playerMenu.dispose();
     debugMenu.dispose();
     settingsMenu.dispose();
+    occlusion.dispose();
+    volume.dispose();
     daylight.dispose();
+    townView.dispose?.();
     horizon?.dispose();
     livingView.dispose();
     disposeTree(scene);

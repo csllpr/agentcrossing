@@ -59,6 +59,17 @@ export async function checkPlaySettings(page) {
   assert.notEqual((await measureFrame(page)).hash, curved, 'Shadows change the rendered frame');
   await planarReflections.check();
   assert.equal((await stats()).settings.planarReflections, true);
+  const shadows = dialog.getByRole('checkbox', { name: 'Shadows', exact: true });
+  const lighting = ['Cottage bounce lighting', 'Contact-hardening shadows', 'Ambient occlusion', 'Volumetric lighting']
+    .map((name) => dialog.getByRole('checkbox', { name, exact: true }));
+  await shadows.check();
+  for (const option of lighting) {
+    assert.equal(await option.isChecked(), false);
+    await option.check();
+  }
+  await shadows.uncheck();
+  assert.equal(await lighting[1].isDisabled(), true);
+  assert.equal(await lighting[3].isDisabled(), true);
   await dialog.getByRole('combobox', { name: 'Render scale' }).selectOption('0.5');
   const scaled = await stats();
   assert.equal(scaled.width, Math.floor(before.width * 0.5));
@@ -76,6 +87,10 @@ export async function checkPlaySettings(page) {
     curve: 2,
     shadows: false,
     planarReflections: true,
+    cottageBounce: true,
+    softShadows: true,
+    ambientOcclusion: true,
+    volumetricLighting: true,
     renderScale: 0.5,
     volume: 0,
     timeOfDay: 720,
@@ -111,6 +126,7 @@ export async function checkPlaySettings(page) {
   assert.equal(await planarReflections.isChecked(), true);
   await dialog.getByRole('button', { name: 'Restore defaults' }).click();
   assert.equal(await planarReflections.isChecked(), false);
+  for (const option of lighting) assert.equal(await option.isChecked(), false);
   await dialog.getByRole('button', { name: 'Done' }).click();
   const restored = await stats();
   assert.deepEqual(restored.settings, before.settings);

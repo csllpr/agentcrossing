@@ -7,12 +7,22 @@ import {
 } from '../sim/day-clock.js';
 
 const STORAGE_KEY = 'agent-crossing.play-settings.v1';
+const lightingOptions = [
+  ['cottageBounce', 'Cottage bounce lighting'],
+  ['softShadows', 'Contact-hardening shadows'],
+  ['ambientOcclusion', 'Ambient occlusion'],
+  ['volumetricLighting', 'Volumetric lighting'],
+];
 const DEFAULTS = Object.freeze({
   view: 'town',
   curve: 1,
   renderScale: 1,
   shadows: true,
   planarReflections: false,
+  cottageBounce: false,
+  softShadows: false,
+  ambientOcclusion: false,
+  volumetricLighting: false,
   volume: 0.5,
   timeOfDay: DEFAULT_TIME_OF_DAY,
   timeScale: DEFAULT_TIME_SCALE,
@@ -44,6 +54,10 @@ export function normalizeSettings(value) {
     renderScale: renderScales.includes(value?.renderScale) ? value.renderScale : DEFAULTS.renderScale,
     shadows: typeof value?.shadows === 'boolean' ? value.shadows : DEFAULTS.shadows,
     planarReflections: value?.planarReflections === true,
+    cottageBounce: value?.cottageBounce === true,
+    softShadows: value?.softShadows === true,
+    ambientOcclusion: value?.ambientOcclusion === true,
+    volumetricLighting: value?.volumetricLighting === true,
     volume: bounded(value?.volume, 1, DEFAULTS.volume),
     timeOfDay: Number.isFinite(value?.timeOfDay)
       ? Math.max(0, Math.min(DAY_MINUTES - 1, Math.round(value.timeOfDay)))
@@ -144,6 +158,11 @@ export function mountSettings(
         <label class="settings-line settings-line-toggle">
           <span>Planar reflections</span><input type="checkbox" name="planarReflections"><span aria-hidden="true" class="settings-switch"></span>
         </label>
+        ${lightingOptions.map(([key, label]) => `
+          <label class="settings-line settings-line-toggle">
+            <span>${label}</span><input type="checkbox" name="${key}"><span aria-hidden="true" class="settings-switch"></span>
+          </label>`).join('')}
+        <small class="shadow-requirement" hidden>Enable Shadows to use contact-hardening shadows and volumetric lighting.</small>
         <div class="settings-range">
           <label for="settings-curve">World curve</label>
           <output for="settings-curve" aria-hidden="true"></output>
@@ -188,7 +207,11 @@ export function mountSettings(
     syncClock();
     speed.value = String(values.timeScale);
     scale.value = String(values.renderScale);
-    for (const toggle of toggles) toggle.checked = values[toggle.name];
+    for (const toggle of toggles) {
+      toggle.checked = values[toggle.name];
+      if (toggle.name === 'softShadows' || toggle.name === 'volumetricLighting') toggle.disabled = !values.shadows;
+    }
+    get('.shadow-requirement').hidden = values.shadows;
     for (const radio of radios) radio.checked = radio.value === values.view;
     for (const range of ranges) {
       const percent = Math.round(values[range.name] * 100);

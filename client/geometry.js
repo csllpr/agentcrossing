@@ -1,9 +1,11 @@
 import * as T from 'three';
+import { compileSoftShadows } from './soft-shadows.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Bake rigid pieces to one draw call while leaving animated joints independent.
 export const surface = new T.MeshLambertMaterial({ vertexColors: true });
+surface.onBeforeCompile = compileSoftShadows;
 const cache = new Map();
 const v = (x, y, z) => new T.Vector3(x, y, z);
 const base = (key, create) => {

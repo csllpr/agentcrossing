@@ -118,5 +118,5 @@ export function createWaterReflection(mesh) {
     mesh.material.needsUpdate = true;
   }
   mesh.material.addEventListener('dispose', () => target?.dispose());
-  return { map, inverseScreen, valid, enable, passes: (renderer) => Number(lastFrame === renderer.info.render.frame) };
+  return { map, inverseScreen, valid, enable, passes: (beginFrame) => Number(lastFrame > beginFrame) };
 }

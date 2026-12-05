@@ -114,6 +114,8 @@ The world owns a day clock in `sim/day-clock.js`. It derives local minutes since
 
 `client/daylight.js` interpolates sky, fog, ground bounce and directional light colours across a repeating 24-hour palette. It moves the shadow-casting light along sun and moon arcs. Both camera projections sample the same procedural cloud and star mask. `client/building-clock.js` sets window emission from the night transition and drives the four town-hall clock faces from the simulation clock. The Backstage asset inspector retains its fixed preview lighting.
 
+Play owns the optional lighting effects. Cottage interiors bake light transfer from their permanent shell and reweight the probe atlas from the live day palette. Soft sun shadows select the raw directional depth map for receiver-dependent filtering. The AO prepass follows the same horizon as the main camera; its composite is excluded from the mirrored view. Outdoor volumetric lighting uses the scene depth and sun shadow texture to integrate light along the camera rays. Each option releases its render targets or probe texture when disabled. [Lighting options and GPU measurements](lighting-options.md)
+
 ## Persistent games and shared actions
 
 The Games library uses `GET/POST /api/slots` and `GET/PUT /api/slots/<id>`. The host resolves the authored template and arrival, retains its source project revision, embeds model recipes and creates an independent world. Slot updates accept a snapshot and the last loaded revision. The host restores the proposed snapshot against the frozen project before writing. Each slot has its own checksum, lock, flushed staging file and atomic rename. An unreadable slot appears separately in the library. [Host composition](../app/game-api.js) · [Slot storage](../content/slots.js)

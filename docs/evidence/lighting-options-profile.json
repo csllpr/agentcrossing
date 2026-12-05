@@ -1,0 +1,272 @@
+{
+  "sceneRevisionBeforeChange": "6ece780",
+  "hardware": "Apple M4 Mac mini, 16 GB, ANGLE Metal WebGL 2",
+  "drawingBuffer": [1920, 1080],
+  "activationMs": {"cottageBounce": {"firstEnableMs": 66, "reenableMs": 15}, "softShadows": {"firstEnableMs": 55.2, "reenableMs": 13.8}, "ambientOcclusion": {"firstEnableMs": 42.8, "reenableMs": 26.2}, "volumetricLighting": {"firstEnableMs": 70.6, "reenableMs": 21.1}},
+  "gpuSamplesPerRun": 120,
+  "measurements": {
+    "cottage-noon": {
+      "start": "garden-plaza",
+      "time": 2.5999999999999956,
+      "clockMinutes": 720,
+      "location": "room:house-01",
+      "camera": {
+        "type": "OrthographicCamera",
+        "x": 0,
+        "y": 9.5,
+        "z": 19.895569670675503,
+        "forward": [0, -0.41782540794128703, -0.9085273405234964],
+        "playerVisible": true
+      },
+      "player": {
+        "x": 0,
+        "y": 0,
+        "z": 1.1899999999999986,
+        "rotation": 180,
+        "terrain": "room:house-01"
+      },
+      "regular": {
+        "gpuP50Ms": [1.926749, 1.968625, 1.942541],
+        "gpuP95Ms": [2.125249, 2.181124, 2.094249],
+        "draws": [21, 21, 21],
+        "triangles": [23018, 23018, 23018]
+      },
+      "cottageBounce": {
+        "gpuP50Ms": [1.983541, 1.939125, 1.952875],
+        "gpuP95Ms": [2.216916, 2.148875, 2.174458],
+        "draws": [22, 22, 22],
+        "triangles": [23022, 23022, 23022]
+      }
+    },
+    "cottage-dusk": {
+      "start": "garden-plaza",
+      "time": 2.5999999999999956,
+      "clockMinutes": 1080,
+      "location": "room:house-01",
+      "camera": {
+        "type": "PerspectiveCamera",
+        "x": 1.5430549669256648e-16,
+        "y": 1.394,
+        "z": 1.1899999999999986,
+        "forward": [
+          2.4399732966912404e-16,
+          -0.08715574274765818,
+          -0.9961946980917455
+        ],
+        "playerVisible": false
+      },
+      "player": {
+        "x": 1.5430549669256648e-16,
+        "y": 0,
+        "z": 1.1899999999999986,
+        "rotation": 180,
+        "terrain": "room:house-01"
+      },
+      "regular": {
+        "gpuP50Ms": [2.025, 2.046083, 2.005958],
+        "gpuP95Ms": [2.283583, 2.229874, 2.279208],
+        "draws": [9, 9, 9],
+        "triangles": [14208, 14208, 14208]
+      },
+      "cottageBounce": {
+        "gpuP50Ms": [2.337999, 1.807624, 2.309249],
+        "gpuP95Ms": [2.802041, 2.588124, 2.567208],
+        "draws": [10, 10, 10],
+        "triangles": [14212, 14212, 14212]
+      },
+      "high": {
+        "gpuP50Ms": [6.611375, 6.067541, 6.544541],
+        "gpuP95Ms": [7.436999, 7.464916, 7.305625],
+        "draws": [17, 17, 17],
+        "triangles": [21247, 21247, 21247]
+      }
+    },
+    "canopy": {
+      "start": "east-orchard",
+      "time": 0.49999999999999994,
+      "clockMinutes": 720,
+      "location": "outdoors",
+      "camera": {
+        "type": "OrthographicCamera",
+        "x": 36,
+        "y": 11.399999999999999,
+        "z": 26.6,
+        "forward": [0, -0.417825407941287, -0.9085273405234966],
+        "playerVisible": true
+      },
+      "player": {
+        "x": 36,
+        "y": 1.2,
+        "z": 10.5,
+        "rotation": 0,
+        "terrain": "road"
+      },
+      "regular": {
+        "gpuP50Ms": [3.671541, 3.680416, 3.630208],
+        "gpuP95Ms": [4.042624, 4.038166, 3.934124],
+        "draws": [99, 99, 99],
+        "triangles": [856624, 856624, 856624]
+      },
+      "softShadows": {
+        "gpuP50Ms": [4.044124, 4.1205, 4.080749],
+        "gpuP95Ms": [4.483999, 4.441, 4.494749],
+        "draws": [99, 99, 99],
+        "triangles": [856624, 856624, 856624]
+      }
+    },
+    "market": {
+      "start": "market-square",
+      "time": 0.49999999999999994,
+      "clockMinutes": 720,
+      "location": "outdoors",
+      "camera": {
+        "type": "OrthographicCamera",
+        "x": -2,
+        "y": 11.899999999999999,
+        "z": 16.7,
+        "forward": [0, -0.41782540794128703, -0.9085273405234964],
+        "playerVisible": true
+      },
+      "player": {
+        "x": -4,
+        "y": 1.2,
+        "z": 2,
+        "rotation": 90,
+        "terrain": "road"
+      },
+      "regular": {
+        "gpuP50Ms": [3.889458, 3.718166, 3.878666],
+        "gpuP95Ms": [4.384499, 4.135791, 4.232375],
+        "draws": [165, 165, 165],
+        "triangles": [961764, 961764, 961764]
+      },
+      "ambientOcclusion": {
+        "gpuP50Ms": [5.506833, 5.559875, 5.599374],
+        "gpuP95Ms": [6.085583, 6.035124, 6.082458],
+        "draws": [244, 244, 244],
+        "triangles": [1263975, 1263975, 1263975]
+      },
+      "high": {
+        "gpuP50Ms": [6.586499, 6.577458, 6.649999],
+        "gpuP95Ms": [8.6735, 8.693958, 8.996458],
+        "draws": [246, 246, 246],
+        "triangles": [1263977, 1263977, 1263977]
+      }
+    },
+    "hall": {
+      "start": "market-square",
+      "time": 0.6000000000000002,
+      "clockMinutes": 720,
+      "location": "outdoors",
+      "camera": {
+        "type": "PerspectiveCamera",
+        "x": -4,
+        "y": 2.594,
+        "z": 2,
+        "forward": [0.06243693694248782, 0.1005632624910055, -0.9929696164245938],
+        "playerVisible": false
+      },
+      "player": {
+        "x": -4,
+        "y": 1.2,
+        "z": 2,
+        "rotation": 90,
+        "terrain": "road"
+      },
+      "regular": {
+        "gpuP50Ms": [3.777249, 3.792625, 3.803208],
+        "gpuP95Ms": [4.162916, 4.225666, 4.095499],
+        "draws": [157, 157, 157],
+        "triangles": [960050, 960050, 960050]
+      },
+      "ambientOcclusion": {
+        "gpuP50Ms": [5.965374, 5.75075, 5.831249],
+        "gpuP95Ms": [6.690666, 6.720166, 6.6775],
+        "draws": [233, 233, 233],
+        "triangles": [1261061, 1261061, 1261061]
+      }
+    },
+    "orchard-sunrise": {
+      "start": "east-orchard",
+      "time": 0.49999999999999994,
+      "clockMinutes": 420,
+      "location": "outdoors",
+      "camera": {
+        "type": "PerspectiveCamera",
+        "x": 36,
+        "y": 2.594,
+        "z": 10.5,
+        "forward": [
+          -1.21998664834562e-16,
+          -0.08715574274765817,
+          0.9961946980917455
+        ],
+        "playerVisible": false
+      },
+      "player": {
+        "x": 36,
+        "y": 1.2,
+        "z": 10.5,
+        "rotation": 0,
+        "terrain": "road"
+      },
+      "regular": {
+        "gpuP50Ms": [3.473416, 3.524583, 3.524875],
+        "gpuP95Ms": [3.852333, 3.751208, 3.856125],
+        "draws": [91, 91, 91],
+        "triangles": [904902, 904902, 904902]
+      },
+      "volumetricLighting": {
+        "gpuP50Ms": [5.54925, 5.60525, 5.332874],
+        "gpuP95Ms": [6.269208, 6.308791, 6.068583],
+        "draws": [93, 93, 93],
+        "triangles": [904904, 904904, 904904]
+      },
+      "high": {
+        "gpuP50Ms": [6.650125, 6.6015, 6.157999],
+        "gpuP95Ms": [8.613749, 8.838999, 7.523249],
+        "draws": [123, 123, 123],
+        "triangles": [1143547, 1143547, 1143547]
+      }
+    }
+  },
+  "walks": {
+    "market-square": {
+      "regular": {
+        "meanFps": 60,
+        "samples": 578,
+        "medianMs": 16.7,
+        "p95Ms": 18.4,
+        "maxMs": 18.7,
+        "intervalsOver25Ms": 0
+      },
+      "high": {
+        "meanFps": 59.99,
+        "samples": 578,
+        "medianMs": 16.7,
+        "p95Ms": 18.4,
+        "maxMs": 18.7,
+        "intervalsOver25Ms": 0
+      }
+    },
+    "east-orchard": {
+      "regular": {
+        "meanFps": 59.99,
+        "samples": 578,
+        "medianMs": 16.7,
+        "p95Ms": 18.3,
+        "maxMs": 18.7,
+        "intervalsOver25Ms": 0
+      },
+      "high": {
+        "meanFps": 59.99,
+        "samples": 577,
+        "medianMs": 16.7,
+        "p95Ms": 17.6,
+        "maxMs": 18.3,
+        "intervalsOver25Ms": 0
+      }
+    }
+  },
+  "chrome": "158.0.8127.108"
+}

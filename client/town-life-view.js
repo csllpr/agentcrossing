@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { createCottageBounce } from './cottage-bounce.js';
 import { dressPlank } from './bridge-planks.js';
 import { rowanModel } from './rowan.js';
 import { Clay, disposeTree, group, random } from './geometry.js';
@@ -191,6 +192,7 @@ function roomShell(b, room) {
   for (const x of [-0.72, 0.72]) {
     b.box([x, 1.97, -3.83], [1.38, 1.37, 0.13], trim, 0.035);
     b.box([x, 1.98, -3.755], [1.23, 1.21, 0.02], '#95c9cd');
+    b.aperture?.('window');
     b.box([x, 1.98, -3.737], [0.045, 1.21, 0.022], trim);
     b.box([x, 1.98, -3.737], [1.23, 0.045, 0.022], trim);
   }
@@ -200,6 +202,21 @@ function roomShell(b, room) {
   for (let i = -2; i <= 2; i++)
     b.box([i * 0.49, 0.045, -0.11], [0.31, 0.008, 0.31], accent, 0.04, [0, Math.PI / 4, 0]);
 }
+function roomEnclosure(shell, width) {
+  shell.box([width / 2, 1.85, 0], [0.16, 2.25, 8], '#e1c9a7');
+  shell.box([0, 1.5, 4], [width, 3, 0.16], '#e3cdab');
+  shell.box([0, 3.08, 0], [width, 0.15, 8], trim);
+  shell.box([0, 1.12, 3.865], [1.43, 2.24, 0.16], wood, 0.035);
+  shell.box([0, 1.09, 3.764], [1.15, 2.08, 0.07], green, 0.04);
+  shell.aperture?.('door');
+  shell.ball([0.39, 1.01, 3.698], [0.062, 0.062, 0.07], '#cdac6d');
+}
+
+function probeShell(builder, room) {
+  roomShell(builder, room);
+  roomEnclosure(builder, room.expanded ? 12 : 8);
+}
+
 function cayShell(b) {
   b.box([0, -0.48, 0], [240, 0.18, 240], '#61aeb5');
   const rng = random(149);
@@ -319,6 +336,7 @@ function bridgeModel(b, f) {
 export function createTownLifeView(scene, world, { player, residents, clearMeadow, horizon }) {
   const root = group(scene);
   if (!world.town) return { update() {} };
+  const bounce = createCottageBounce(scene);
   let version = -1,
     roomKey,
     hidden = [];
@@ -352,12 +370,7 @@ export function createTownLifeView(scene, world, { player, residents, clearMeado
         width = room?.expanded ? 12 : 8;
       roomShell(b, room);
       const shell = new Clay();
-      shell.box([width / 2, 1.85, 0], [0.16, 2.25, 8], '#e1c9a7');
-      shell.box([0, 1.5, 4], [width, 3, 0.16], '#e3cdab');
-      shell.box([0, 3.08, 0], [width, 0.15, 8], trim);
-      shell.box([0, 1.12, 3.865], [1.43, 2.24, 0.16], wood, 0.035);
-      shell.box([0, 1.09, 3.764], [1.15, 2.08, 0.07], green, 0.04);
-      shell.ball([0.39, 1.01, 3.698], [0.062, 0.062, 0.07], '#cdac6d');
+      roomEnclosure(shell, width);
       enclosedWalls = shell.finish(root);
       enclosedWalls.castShadow = false;
     }
@@ -450,7 +463,7 @@ export function createTownLifeView(scene, world, { player, residents, clearMeado
       }
     }
   }
-  function update() {
+  function update(cottageBounce = false) {
     const location = world.player.location || 'outdoors';
     if (location !== roomKey) {
       for (const [o, on] of hidden) o.visible = on;
@@ -467,6 +480,8 @@ export function createTownLifeView(scene, world, { player, residents, clearMeado
       refresh(location);
     }
     if (enclosedWalls) enclosedWalls.visible = !player.visible;
+    const room = cottageBounce && location.startsWith('room:') ? world.town.state.homes[location.slice(5)] : null;
+    bounce.update(room, probeShell);
     pose(world.player, player);
     for (const view of residents) {
       view.model.visible = view.state.location === location;
@@ -474,5 +489,5 @@ export function createTownLifeView(scene, world, { player, residents, clearMeado
       else pose(view.state, view.model);
     }
   }
-  return { update };
+  return { update, dispose: bounce.dispose };
 }

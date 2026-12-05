@@ -1,4 +1,4 @@
-// With a local host: node tests/desktop-profile.js [--1080p] [--first-person] [--planar] [/tmp/plaza.png]
+// With a local host: node tests/desktop-profile.js [--1080p] [--first-person] [--planar] [--high-lighting] [/tmp/plaza.png]
 // The warm-up and measured runs use real keyboard events in a foreground desktop window.
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
@@ -11,6 +11,7 @@ const { values, positionals: [screenshot] } = parseArgs({
     '1080p': { type: 'boolean' },
     'first-person': { type: 'boolean' },
     planar: { type: 'boolean', default: false },
+    'high-lighting': { type: 'boolean', default: false },
   },
   allowPositionals: true,
 });
@@ -21,7 +22,11 @@ try {
   const view = values['first-person'] ? 'first-person' : 'town';
   await page.addInitScript((settings) => {
     localStorage.setItem('agent-crossing.play-settings.v1', JSON.stringify(settings));
-  }, { view, planarReflections: values.planar });
+  }, {
+    view, planarReflections: values.planar,
+    cottageBounce: values['high-lighting'], softShadows: values['high-lighting'],
+    ambientOcclusion: values['high-lighting'], volumetricLighting: values['high-lighting'],
+  });
   page.on('pageerror', (error) => console.error(error));
   const url = new URL('/play', process.env.PLAZA_URL || 'http://127.0.0.1:4173');
   if (process.env.MAP_ID) url.searchParams.set('map', process.env.MAP_ID);
@@ -73,6 +78,7 @@ try {
     const { settings, reflectionPasses } = window.__playStats.snapshot();
     return {
       view: settings.view,
+      highLighting: [settings.cottageBounce, settings.softShadows, settings.ambientOcclusion, settings.volumetricLighting].every(Boolean),
       planarReflections: settings.planarReflections ?? false,
       reflectionPassesAtEnd: reflectionPasses ?? 0,
       width: gl.drawingBufferWidth,
@@ -83,6 +89,7 @@ try {
   assert.deepEqual([rendering.width, rendering.height], [width, height], 'Profile drawing buffer');
   assert.equal(rendering.view, view);
   assert.equal(rendering.planarReflections, values.planar);
+  assert.equal(rendering.highLighting, values['high-lighting']);
   intervals.sort((a, b) => a - b);
   const elapsedMs = intervals.reduce((sum, interval) => sum + interval, 0);
   const percentile = (q) => Number(intervals[Math.ceil(intervals.length * q) - 1].toFixed(2));
