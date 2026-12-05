@@ -1,5 +1,6 @@
 // Low-poly painted wood, clay and woven objects from the field club's catalog.
 import * as T from 'three';
+import { WATER_REFLECTION_LAYER } from './planar-water.js';
 import { waterAppearance } from '../content/living.js';
 import { riverbed } from './riverbed.js';
 import { Clay, disposeTree, group } from './geometry.js';
@@ -356,6 +357,7 @@ export function createLivingView(world, looseTool) {
         } else if (waterForm && waterForms?.has(waterForm)) {
           clonedForm = true;
           eyeModel = waterForms.get(waterForm).clone();
+          eyeModel.traverse((part) => part.layers.disable(WATER_REFLECTION_LAYER));
           eyeModel.visible = true;
         } else eyeModel = heldTool(definition?.heldForm || id);
         eyeModel.scale.setScalar(clonedForm ? 0.73 : 1);

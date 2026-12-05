@@ -168,7 +168,7 @@ export function landscape(scene, map, assets, skyUniforms) {
   const contours = map.terrain && buildTerrainContours(map);
   const material = meadowMaterial(map, size, paths, assets, contours);
   const clearMeadow = addMeadowClutter(scene, map, assets, paths, contours?.edges);
-  if (contours) return { clearMeadow, updateWater: buildIsland(scene, map, paths, material, size, contours, skyUniforms) };
+  if (contours) return { clearMeadow, ...buildIsland(scene, map, paths, material, size, contours, skyUniforms) };
   const ground = new T.Mesh(
     new T.PlaneGeometry(size, size, 48, 48),
     material,

@@ -52,6 +52,8 @@ export async function mountPlay(
   const scene = new T.Scene(),
     townCamera = new T.OrthographicCamera(-10, 10, 6, -6, 0.1, 180);
   const renderer = rendererFor(root);
+  // Count every submission in a Play frame, including the optional water pass.
+  renderer.info.autoReset = false;
   const canvas = renderer.domElement;
   const firstPerson = createFirstPerson(canvas, world, () => modalOpen() || document.hidden);
   const audio = createPlayAudio(preferences.volume);
@@ -62,7 +64,8 @@ export async function mountPlay(
   const baseMap = project.maps.find((record) => record.id === map.id);
   const sunLight = lighting(scene);
   const daylight = createDaylight(scene, sunLight);
-  const { updateWater, clearMeadow } = landscape(scene, baseMap, project.assets, daylight.skyUniforms);
+  const { updateWater, clearMeadow, setPlanarReflections, reflectionPasses } =
+    landscape(scene, baseMap, project.assets, daylight.skyUniforms);
   const surface = (p) => surfaceAt(map, p.x, p.z);
   scene.add(sunLight.target);
   const largeMap = Math.max(map.width, map.depth) > 40;
@@ -199,6 +202,7 @@ export async function mountPlay(
     if (renderer.getPixelRatio() !== next.renderScale) renderer.setPixelRatio(next.renderScale);
     renderer.shadowMap.enabled = next.shadows;
     sunLight.castShadow = next.shadows;
+    setPlanarReflections?.(next.planarReflections, horizon);
     audio.setVolume(next.volume);
     ui.classList.toggle('at-eye-level', atEyeLevel);
     const helpMarkup = atEyeLevel
@@ -380,6 +384,7 @@ export async function mountPlay(
     height: canvas.height,
     renderer: graphics,
     pixelRatio: renderer.getPixelRatio(),
+    reflectionPasses: reflectionPasses?.(renderer) ?? 0,
     drawCalls: renderer.info.render.calls,
     triangles: renderer.info.render.triangles,
   });
@@ -555,6 +560,7 @@ export async function mountPlay(
     updateMarket();
     townView.update();
     if (!livingView.underwaterScene) updateContacts(preferences.shadows);
+    renderer.info.reset();
     renderer.render(livingView.underwaterScene || scene, camera);
     raf = requestAnimationFrame(frame);
   }

@@ -198,10 +198,14 @@ export function buildIsland(scene, map, paths, material, textureSpan, { top, edg
   const waterTime = { value: 0 };
   addGround(scene, top, material, textureSpan);
   addTerrainFaces(scene, map, edges, waterTime);
-  const updateWader = addIslandWater(scene, map, edges, xs, zs, waterTime, skyUniforms);
+  const { updateWader, setPlanarReflections, reflectionPasses } = addIslandWater(scene, map, edges, xs, zs, waterTime, skyUniforms);
   addIslandDetails(scene, map, paths, edges);
-  return (time, wader) => {
-    waterTime.value = time;
-    updateWader(wader);
+  return {
+    updateWater(time, wader) {
+      waterTime.value = time;
+      updateWader(wader);
+    },
+    setPlanarReflections,
+    reflectionPasses,
   };
 }

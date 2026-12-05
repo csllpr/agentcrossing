@@ -2,25 +2,36 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { wadeAtCockleBeach } from './beach-view.js';
+import { parseArgs } from 'node:util';
+import { profileSize } from './profile-size.js';
+import { stageWaterView } from './beach-view.js';
 import { chromium } from 'playwright-core';
 
-if (!process.argv[2]) throw new Error('Usage: node tests/desktop-beach-captures.js <output-directory>');
-const out = resolve(process.argv[2]);
+const { values, positionals: [directory] } = parseArgs({
+  options: { '1080p': { type: 'boolean' }, planar: { type: 'boolean' }, 'pier-view': { type: 'boolean' } },
+  allowPositionals: true,
+});
+if (!directory) throw new Error('Usage: node tests/desktop-beach-captures.js [--1080p] [--planar] [--pier-view] <output-directory>');
+const size = profileSize(values['1080p']);
+const out = resolve(directory);
 await mkdir(out, { recursive: true });
-const url = new URL('/play?map=alder-bay&start=cockle-beach', process.env.PLAZA_URL || 'http://127.0.0.1:4173');
+const url = new URL('/play?map=alder-bay', process.env.PLAZA_URL || 'http://127.0.0.1:4173');
+const nearPier = values['pier-view'];
+url.searchParams.set('start', nearPier ? 'harbour-landing' : 'cockle-beach');
 const browser = await chromium.launch({ channel: 'chrome', headless: false });
 const records = {};
 try {
   for (const [name, minute] of [['noon', 720], ['dusk', 1080], ['midnight', 0]]) {
-    for (const view of ['town', 'first-person']) {
-      const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+    for (const view of nearPier ? ['first-person'] : ['town', 'first-person']) {
+      const page = await browser.newPage({ viewport: size.viewport, deviceScaleFactor: 1 });
       const errors = [];
       page.on('pageerror', (error) => errors.push(error.message));
       page.on('console', (message) => {
         if (message.type() === 'error') errors.push(message.text());
       });
-      const pose = await wadeAtCockleBeach(page, url, view, minute);
+      const planar = values.planar ?? false;
+      const pose = await stageWaterView(page, url, view, minute, size, planar);
+      assert.equal(await page.evaluate(() => window.__playStats.snapshot().reflectionPasses ?? 0), Number(planar));
       const key = view + '-' + name;
       // Clip the rendered scene and omit the HUD so the full shoreline is visible.
       const clip = await page.locator('canvas.world-canvas').boundingBox();

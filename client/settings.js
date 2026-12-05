@@ -12,6 +12,7 @@ const DEFAULTS = Object.freeze({
   curve: 1,
   renderScale: 1,
   shadows: true,
+  planarReflections: false,
   volume: 0.5,
   timeOfDay: DEFAULT_TIME_OF_DAY,
   timeScale: DEFAULT_TIME_SCALE,
@@ -42,6 +43,7 @@ export function normalizeSettings(value) {
     curve: bounded(value?.curve, 2, DEFAULTS.curve),
     renderScale: renderScales.includes(value?.renderScale) ? value.renderScale : DEFAULTS.renderScale,
     shadows: typeof value?.shadows === 'boolean' ? value.shadows : DEFAULTS.shadows,
+    planarReflections: value?.planarReflections === true,
     volume: bounded(value?.volume, 1, DEFAULTS.volume),
     timeOfDay: Number.isFinite(value?.timeOfDay)
       ? Math.max(0, Math.min(DAY_MINUTES - 1, Math.round(value.timeOfDay)))
@@ -139,6 +141,9 @@ export function mountSettings(
         <label class="settings-line settings-line-toggle">
           <span>Shadows</span><input type="checkbox" name="shadows"><span aria-hidden="true" class="settings-switch"></span>
         </label>
+        <label class="settings-line settings-line-toggle">
+          <span>Planar reflections</span><input type="checkbox" name="planarReflections"><span aria-hidden="true" class="settings-switch"></span>
+        </label>
         <div class="settings-range">
           <label for="settings-curve">World curve</label>
           <output for="settings-curve" aria-hidden="true"></output>
@@ -162,7 +167,7 @@ export function mountSettings(
   root.append(dialog);
   const get = (selector) => dialog.querySelector(selector);
   const scale = get('[name="renderScale"]');
-  const shadows = get('[name="shadows"]');
+  const toggles = dialog.querySelectorAll('.settings-line-toggle input');
   const radios = dialog.querySelectorAll('[name="view"]');
   const ranges = dialog.querySelectorAll('[name="curve"], [name="volume"]');
   const clock = get('[name="timeOfDay"]');
@@ -183,7 +188,7 @@ export function mountSettings(
     syncClock();
     speed.value = String(values.timeScale);
     scale.value = String(values.renderScale);
-    shadows.checked = values.shadows;
+    for (const toggle of toggles) toggle.checked = values[toggle.name];
     for (const radio of radios) radio.checked = radio.value === values.view;
     for (const range of ranges) {
       const percent = Math.round(values[range.name] * 100);
@@ -218,7 +223,8 @@ export function mountSettings(
   }
   for (const radio of radios) radio.onchange = () => apply({ ...values, view: radio.value }, 'view');
   scale.onchange = () => apply({ ...values, renderScale: Number(scale.value) }, 'renderScale');
-  shadows.onchange = () => apply({ ...values, shadows: shadows.checked }, 'shadows');
+  for (const toggle of toggles)
+    toggle.onchange = () => apply({ ...values, [toggle.name]: toggle.checked }, toggle.name);
   get('.settings-debug').onclick = () => {
     dialog.close();
     onDebug();

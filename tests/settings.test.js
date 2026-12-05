@@ -7,6 +7,7 @@ const defaults = {
   curve: 1,
   renderScale: 1,
   shadows: true,
+  planarReflections: false,
   volume: 0.5,
   timeOfDay: 720,
   timeScale: 60,
@@ -15,7 +16,9 @@ const defaults = {
 test('missing or invalid Play preferences restore individual defaults', () => {
   assert.deepEqual(normalizeSettings(null), defaults);
   assert.deepEqual(
-    normalizeSettings({ view: 'walking', curve: '1', renderScale: 7, shadows: 'yes', volume: null }),
+    normalizeSettings({
+      view: 'walking', curve: '1', renderScale: 7, shadows: 'yes', planarReflections: 'true', volume: null,
+    }),
     defaults,
   );
 });
@@ -27,6 +30,7 @@ test('valid zero and false preferences survive and numeric controls stay in rang
     curve: 0,
     renderScale: 0.75,
     shadows: false,
+    planarReflections: true,
     volume: 0,
   };
   assert.deepEqual(normalizeSettings(flatMuted), flatMuted);

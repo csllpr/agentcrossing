@@ -3,6 +3,7 @@ import { random } from './geometry.js';
 import { sampleBeaches } from './beach.js';
 import { featureBounds, MAX_WADING_DEPTH, reachesWater } from '../content/terrain.js';
 import { skyPaletteShader } from './daylight.js';
+import { createWaterReflection } from './planar-water.js';
 
 // Bake distances to exposed banks only. A river assembled from several records
 // then has a single continuous bed, including through a bend or an estuary.
@@ -154,11 +155,18 @@ export function addIslandWater(scene, map, edges, xs, zs, waterTime, skyUniforms
   const water = waterGeometry(map, xs, zs, spanX, spanZ);
   const tile = rippleTile();
   const material = new T.MeshLambertMaterial({ map: texture, transparent: hasBeach });
+  const mesh = new T.Mesh(water, material);
+  mesh.position.y = map.terrain.seaLevel + (hasBeach ? 0.002 : 0);
+  mesh.userData.omitWaterReflection = true;
+  const reflection = createWaterReflection(mesh);
   const waderXZ = { value: new T.Vector2(1e6, 1e6) };
   material.addEventListener('dispose', () => tile.dispose());
   material.onBeforeCompile = (shader) => {
     const { topColor, horizonColor, sunDir, moonDir, night, mask } = skyUniforms;
     Object.assign(shader.uniforms, { topColor, horizonColor, sunDir, moonDir, night, skyMask: mask });
+    shader.uniforms.planarMap = reflection.map;
+    shader.uniforms.planarInverseScreen = reflection.inverseScreen;
+    shader.uniforms.planarValid = reflection.valid;
     shader.uniforms.rippleTile = { value: tile };
     shader.uniforms.waterTime = waterTime;
     shader.uniforms.waderXZ = waderXZ;
@@ -174,6 +182,11 @@ export function addIslandWater(scene, map, edges, xs, zs, waterTime, skyUniforms
       ${skyPaletteShader}
       varying vec2 waterXZ;
       uniform sampler2D rippleTile, skyMask;
+      #ifdef PLANAR_WATER
+        uniform sampler2D planarMap;
+        uniform vec2 planarInverseScreen;
+        uniform bool planarValid;
+      #endif
       uniform float waterTime, northShore;
       uniform vec2 waderXZ;
       uniform vec3 riverTint, oceanTint, shallowTint, hazeTint;
@@ -218,10 +231,22 @@ export function addIslandWater(scene, map, edges, xs, zs, waterTime, skyUniforms
         float openWater = (1.0 - 0.58 * field.g) * mix(0.72, 1.0, field.r) * field.a;
         float reflectance = (0.055 + 0.52 * grazing * grazing) * openWater * (1.0 - wash);
         outgoingLight = mix(outgoingLight, skyLight, reflectance);
+        #ifdef PLANAR_WATER
+          vec2 mirrorUv = gl_FragCoord.xy * planarInverseScreen;
+          mirrorUv.x = 1.0 - mirrorUv.x;
+          vec2 wave = (swell.gb - 0.5) + 0.45 * (crossSwell.gb - 0.5);
+          vec2 distortion = wave * vec2(0.006, 0.010) * (0.5 + 0.5 * grazing);
+          vec2 sampleUv = mirrorUv + distortion;
+          vec2 edge = min(sampleUv, 1.0 - sampleUv);
+          float onScreen = planarValid ? smoothstep(0.0, 0.012, min(edge.x, edge.y)) : 0.0;
+          vec4 bank = texture2D(planarMap, sampleUv);
+          float gloss = (0.31 + 0.62 * grazing * grazing) * openWater * (1.0 - wash) * onScreen;
+          // Transparent black in the mirror leaves the regular sky response in open water.
+          // Filtered silhouette pixels already contain alpha-weighted linear colour.
+          outgoingLight = outgoingLight * (1.0 - gloss * bank.a) + gloss * bank.rgb;
+        #endif
         #include <opaque_fragment>`);
   };
-  const mesh = new T.Mesh(water, material);
-  mesh.position.y = map.terrain.seaLevel + (hasBeach ? 0.002 : 0);
   mesh.renderOrder = -1;
   mesh.receiveShadow = true;
   scene.add(mesh);
@@ -230,11 +255,16 @@ export function addIslandWater(scene, map, edges, xs, zs, waterTime, skyUniforms
     // last sand triangle. Give it a submerged floor instead of exposing sky.
     const floor = new T.Mesh(water, new T.MeshLambertMaterial({ color: '#769d98' }));
     floor.name = 'Submerged ocean floor';
+    floor.userData.omitWaterReflection = true;
     // At a grazing angle the visible sand is farther away than the surface
     // point. Keep the backup below even the deepest authored part of the shelf.
     const lowestRise = map.terrain.features.reduce((low, feature) => Math.min(low, feature.rise ?? 0), 0);
     floor.position.y = Math.min(map.terrain.seaLevel - MAX_WADING_DEPTH * 2, map.terrain.baseHeight + lowestRise - 0.1);
     scene.add(floor);
   }
-  return (wader) => waderXZ.value.set(wader?.x ?? 1e6, wader?.z ?? 1e6);
+  return {
+    updateWader: (wader) => waderXZ.value.set(wader?.x ?? 1e6, wader?.z ?? 1e6),
+    setPlanarReflections: reflection.enable,
+    reflectionPasses: reflection.passes,
+  };
 }

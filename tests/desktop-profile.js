@@ -1,4 +1,4 @@
-// With a local host: node tests/desktop-profile.js [--1080p] [--first-person] [/tmp/plaza.png]
+// With a local host: node tests/desktop-profile.js [--1080p] [--first-person] [--planar] [/tmp/plaza.png]
 // The warm-up and measured runs use real keyboard events in a foreground desktop window.
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
@@ -7,18 +7,21 @@ import { parseArgs } from 'node:util';
 import { profileSize } from './profile-size.js';
 
 const { values, positionals: [screenshot] } = parseArgs({
-  options: { '1080p': { type: 'boolean' }, 'first-person': { type: 'boolean' } },
+  options: {
+    '1080p': { type: 'boolean' },
+    'first-person': { type: 'boolean' },
+    planar: { type: 'boolean', default: false },
+  },
   allowPositionals: true,
 });
 const { width, height, viewport } = profileSize(values['1080p']);
 const browser = await chromium.launch({ channel: 'chrome', headless: false });
 try {
   const page = await browser.newPage({ viewport, deviceScaleFactor: 1 });
-  if (values['first-person']) {
-    await page.addInitScript(() => {
-      localStorage.setItem('agent-crossing.play-settings.v1', JSON.stringify({ view: 'first-person' }));
-    });
-  }
+  const view = values['first-person'] ? 'first-person' : 'town';
+  await page.addInitScript((settings) => {
+    localStorage.setItem('agent-crossing.play-settings.v1', JSON.stringify(settings));
+  }, { view, planarReflections: values.planar });
   page.on('pageerror', (error) => console.error(error));
   const url = new URL('/play', process.env.PLAZA_URL || 'http://127.0.0.1:4173');
   if (process.env.MAP_ID) url.searchParams.set('map', process.env.MAP_ID);
@@ -48,6 +51,10 @@ try {
     await page.waitForTimeout(650);
   };
   await page.waitForTimeout(1500);
+  const reflectionPassesAtStart = await page.evaluate(() => window.__playStats.snapshot().reflectionPasses ?? 0);
+  if (!values.planar || url.searchParams.get('start') === 'cockle-beach') {
+    assert.equal(reflectionPassesAtStart, Number(values.planar), 'Unexpected reflection draws at the start of the walk');
+  }
   await run();
   const intervals = [];
   for (let i = 0; i < 3; i++) {
@@ -63,15 +70,19 @@ try {
   const platform = await (await browser.newBrowserCDPSession()).send('SystemInfo.getInfo');
   const rendering = await canvas.evaluate((canvas) => {
     const gl = canvas.getContext('webgl2');
+    const { settings, reflectionPasses } = window.__playStats.snapshot();
     return {
-      view: window.__playStats.snapshot().settings.view,
+      view: settings.view,
+      planarReflections: settings.planarReflections ?? false,
+      reflectionPassesAtEnd: reflectionPasses ?? 0,
       width: gl.drawingBufferWidth,
       height: gl.drawingBufferHeight,
       renderer: gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL),
     };
   });
   assert.deepEqual([rendering.width, rendering.height], [width, height], 'Profile drawing buffer');
-  assert.equal(rendering.view, values['first-person'] ? 'first-person' : 'town');
+  assert.equal(rendering.view, view);
+  assert.equal(rendering.planarReflections, values.planar);
   intervals.sort((a, b) => a - b);
   const elapsedMs = intervals.reduce((sum, interval) => sum + interval, 0);
   const percentile = (q) => Number(intervals[Math.ceil(intervals.length * q) - 1].toFixed(2));
@@ -80,6 +91,7 @@ try {
       {
         chrome: browser.version(),
         ...rendering,
+        reflectionPassesAtStart,
         webgl: platform.gpu.featureStatus.webgl,
         compositing: platform.gpu.featureStatus.gpu_compositing,
         samples: intervals.length,

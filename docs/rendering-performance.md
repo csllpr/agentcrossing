@@ -20,7 +20,7 @@ Measured 5 December 2026 on game revision `61f7b80`, in foreground Chrome 158.0.
 | Alder Bay · Cockle Beach | First person | 60.00 | 17.4 ms | 0 / 576 |
 | Garden Plaza | Town | 60.00 | 17.4 ms | 0 / 577 |
 
-Across seven stationary regular-settings cases, GPU p95 ranged from 3.02 ms in Garden Plaza to 4.74 ms at noon in the first-person beach view. Each case used 120 asynchronous GPU queries. The walking runs establish the regular baseline for these routes. Future 30 FPS explorations need their own visual comparison and frame measurements.
+Across seven stationary regular-settings cases, GPU p95 ranged from 3.02 ms in Garden Plaza to 4.74 ms at noon in the first-person beach view. Each case used 120 asynchronous GPU queries. The walking runs establish the regular baseline for these routes. The [Cockle Beach planar reflection experiment](planar-reflections.md) compares an optional graphics setting against regular at this resolution.
 
 ## Reproduce
 

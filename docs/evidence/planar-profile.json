@@ -1,0 +1,165 @@
+{
+  "comparison": "Regular and opt-in planar water, same build, following revision 0d036df",
+  "hardware": "16 GB Apple M4 Mac mini; ANGLE Metal WebGL 2",
+  "chrome": "158.0.8127.108",
+  "drawingBuffer": [1920, 1080],
+  "planarTarget": [640, 360],
+  "activationMs": {"measurement": "Checkbox change to CPU submission of first mirror frame on one fresh page", "firstEnable": 60.8, "reenable": 15.8},
+  "samplesPerGpuRun": 120,
+  "gpuRunOrder": [
+    [
+      "regular",
+      "planar"
+    ],
+    [
+      "planar",
+      "regular"
+    ],
+    [
+      "regular",
+      "planar"
+    ]
+  ],
+  "gpu": [
+    {
+      "start": "cockle-beach",
+      "view": "town",
+      "clockMinutes": 720,
+      "regular": {
+        "gpuP50Ms": [3.789458, 3.719541, 3.814124],
+        "gpuP95Ms": [4.443958, 4.174458, 4.453625],
+        "drawCalls": [85, 85, 85],
+        "triangles": [858558, 858558, 858558]
+      },
+      "planar": {
+        "gpuP50Ms": [4.515499, 4.797791, 4.660541],
+        "gpuP95Ms": [5.158624, 5.214499, 5.355583],
+        "drawCalls": [128, 128, 128],
+        "triangles": [1123318, 1123318, 1123318]
+      }
+    },
+    {
+      "start": "cockle-beach",
+      "view": "town",
+      "clockMinutes": 1080,
+      "regular": {
+        "gpuP50Ms": [3.707166, 3.741916, 3.77325],
+        "gpuP95Ms": [4.343374, 4.188874, 4.503],
+        "drawCalls": [83, 83, 83],
+        "triangles": [845722, 845722, 845722]
+      },
+      "planar": {
+        "gpuP50Ms": [4.670208, 4.432749, 4.443249],
+        "gpuP95Ms": [5.271041, 5.195666, 5.241083],
+        "drawCalls": [125, 125, 125],
+        "triangles": [1110458, 1110458, 1110458]
+      }
+    },
+    {
+      "start": "cockle-beach",
+      "view": "first-person",
+      "clockMinutes": 720,
+      "regular": {
+        "gpuP50Ms": [4.075875, 4.122999, 4.155625],
+        "gpuP95Ms": [5.034875, 4.711874, 4.655333],
+        "drawCalls": [110, 110, 110],
+        "triangles": [891594, 891594, 891594]
+      },
+      "planar": {
+        "gpuP50Ms": [4.43575, 4.363333, 4.448416],
+        "gpuP95Ms": [5.493833, 5.533791, 5.539375],
+        "drawCalls": [192, 192, 192],
+        "triangles": [1244262, 1244262, 1244262]
+      }
+    },
+    {
+      "start": "cockle-beach",
+      "view": "first-person",
+      "clockMinutes": 1080,
+      "regular": {
+        "gpuP50Ms": [4.1625, 4.116374, 4.135249],
+        "gpuP95Ms": [4.967499, 4.644916, 4.85475],
+        "drawCalls": [113, 113, 113],
+        "triangles": [902910, 902910, 902910]
+      },
+      "planar": {
+        "gpuP50Ms": [4.696208, 4.452374, 4.564458],
+        "gpuP95Ms": [5.667291, 5.432249, 5.68375],
+        "drawCalls": [193, 193, 193],
+        "triangles": [1255530, 1255530, 1255530]
+      }
+    },
+    {
+      "start": "harbour-landing",
+      "view": "first-person",
+      "clockMinutes": 720,
+      "regular": {
+        "gpuP50Ms": [2.732166, 3.122249, 3.181124],
+        "gpuP95Ms": [3.422874, 3.69325, 3.521749],
+        "drawCalls": [42, 42, 42],
+        "triangles": [683174, 683174, 683174]
+      },
+      "planar": {
+        "gpuP50Ms": [3.399791, 3.777624, 3.668833],
+        "gpuP95Ms": [4.102666, 4.321499, 4.223124],
+        "drawCalls": [57, 57, 57],
+        "triangles": [853466, 853466, 853466]
+      }
+    },
+    {
+      "start": "harbour-landing",
+      "view": "first-person",
+      "clockMinutes": 1080,
+      "regular": {
+        "gpuP50Ms": [3.142791, 3.171624, 3.140624],
+        "gpuP95Ms": [3.724374, 3.683749, 3.757208],
+        "drawCalls": [44, 44, 44],
+        "triangles": [689246, 689246, 689246]
+      },
+      "planar": {
+        "gpuP50Ms": [3.790625, 3.745791, 3.792166],
+        "gpuP95Ms": [4.25975, 4.335374, 4.386875],
+        "drawCalls": [59, 59, 59],
+        "triangles": [859538, 859538, 859538]
+      }
+    }
+  ],
+  "walks": {
+    "town": {
+      "regular": {
+        "samples": 578,
+        "meanFps": 60.01,
+        "medianMs": 16.7,
+        "p95Ms": 18.3,
+        "maxMs": 18.6,
+        "intervalsOver25Ms": 0
+      },
+      "planar": {
+        "samples": 577,
+        "meanFps": 60,
+        "medianMs": 16.7,
+        "p95Ms": 18.1,
+        "maxMs": 18.7,
+        "intervalsOver25Ms": 0
+      }
+    },
+    "first-person": {
+      "regular": {
+        "samples": 578,
+        "meanFps": 59.99,
+        "medianMs": 16.7,
+        "p95Ms": 18.1,
+        "maxMs": 18.7,
+        "intervalsOver25Ms": 0
+      },
+      "planar": {
+        "samples": 576,
+        "meanFps": 60,
+        "medianMs": 16.7,
+        "p95Ms": 18.2,
+        "maxMs": 18.7,
+        "intervalsOver25Ms": 0
+      }
+    }
+  }
+}

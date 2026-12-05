@@ -46,6 +46,8 @@ export async function checkPlaySettings(page) {
   const volume = dialog.getByRole('slider', { name: 'Master volume' });
   await open();
   const before = await stats();
+  const planarReflections = dialog.getByRole('checkbox', { name: 'Planar reflections' });
+  assert.equal(await planarReflections.isChecked(), false);
   await curve.press('Home');
   assert.equal((await stats()).settings.curve, 0);
   const flat = (await measureFrame(page)).hash;
@@ -55,6 +57,8 @@ export async function checkPlaySettings(page) {
   await dialog.getByText('Shadows', { exact: true }).click();
   assert.equal((await stats()).shadows, false);
   assert.notEqual((await measureFrame(page)).hash, curved, 'Shadows change the rendered frame');
+  await planarReflections.check();
+  assert.equal((await stats()).settings.planarReflections, true);
   await dialog.getByRole('combobox', { name: 'Render scale' }).selectOption('0.5');
   const scaled = await stats();
   assert.equal(scaled.width, Math.floor(before.width * 0.5));
@@ -71,6 +75,7 @@ export async function checkPlaySettings(page) {
     view: 'first-person',
     curve: 2,
     shadows: false,
+    planarReflections: true,
     renderScale: 0.5,
     volume: 0,
     timeOfDay: 720,
@@ -103,7 +108,9 @@ export async function checkPlaySettings(page) {
   assert.equal((await stats()).camera.type, 'PerspectiveCamera', 'Movement returns to preferred lens');
   await page.keyboard.press('Escape');
   await dialog.waitFor();
+  assert.equal(await planarReflections.isChecked(), true);
   await dialog.getByRole('button', { name: 'Restore defaults' }).click();
+  assert.equal(await planarReflections.isChecked(), false);
   await dialog.getByRole('button', { name: 'Done' }).click();
   const restored = await stats();
   assert.deepEqual(restored.settings, before.settings);
