@@ -2,7 +2,7 @@
 
 Start an independent town in Alder Bay or Garden Plaza. Garden, trade and collect alongside residents, furnish a cottage, and take the ferry to Shell Cay. Alder Bay also has nine named district starts for authoring playtests.
 
-[Implementation status and baseline gameplay roadmap](docs/baseline-roadmap.md)
+[Implementation status and baseline gameplay roadmap](docs/baseline-roadmap.md) · [Proposed visual polish milestone and rendering studies](docs/visual-polish.md)
 
 ## Run
 
