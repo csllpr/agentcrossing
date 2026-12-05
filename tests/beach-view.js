@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
+import { profileSize } from './profile-size.js';
 
-export async function wadeAtCockleBeach(page, url, view, minute) {
+export async function wadeAtCockleBeach(page, url, view, minute, size = profileSize()) {
   await page.addInitScript(({ view, minute }) => {
     localStorage.setItem('agent-crossing.play-settings.v1', JSON.stringify({ view, timeScale: 0, timeOfDay: minute }));
   }, { view, minute });
@@ -33,7 +34,7 @@ export async function wadeAtCockleBeach(page, url, view, minute) {
   assert.equal(player.terrain, 'shallows');
   assert.equal(clockMinutes, minute);
   assert.equal(camera.type, view === 'town' ? 'OrthographicCamera' : 'PerspectiveCamera');
-  assert.equal(width, 1280);
-  assert.equal(height, 738);
+  assert.equal(width, size.width);
+  assert.equal(height, size.height);
   return { time, clockMinutes, camera, player, settings, width, height };
 }

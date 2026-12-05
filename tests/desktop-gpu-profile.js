@@ -1,6 +1,8 @@
 // Against a running host: PLAZA_URL=http://127.0.0.1:4173 node tests/desktop-gpu-profile.js
 // Stationary GPU render time. Use desktop-profile.js for moving-route browser frame intervals.
+import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
+import { profileSize } from './profile-size.js';
 import { wadeAtCockleBeach } from './beach-view.js';
 
 async function measureGpu() {
@@ -77,6 +79,7 @@ async function measureGpu() {
   }
 }
 
+const size = profileSize(process.argv.includes('--1080p'));
 const matchedBeachViews = process.argv.includes('--beach-views');
 const cases = matchedBeachViews
   ? ['town', 'first-person'].flatMap((view) =>
@@ -91,13 +94,13 @@ const cases = matchedBeachViews
 const browser = await chromium.launch({ channel: 'chrome', headless: false });
 try {
   for (const [map, start, shadows, view = 'town', timeOfDay = 720] of cases) {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+    const page = await browser.newPage({ viewport: size.viewport, deviceScaleFactor: 1 });
     try {
       const url = new URL('/play', process.env.PLAZA_URL || 'http://127.0.0.1:4173');
       url.searchParams.set('map', map);
       if (start) url.searchParams.set('start', start);
       if (matchedBeachViews) {
-        await wadeAtCockleBeach(page, url, view, timeOfDay);
+        await wadeAtCockleBeach(page, url, view, timeOfDay, size);
         // The Settings dialog pauses the world while Play continues rendering the captured frame.
         await page.getByRole('button', { name: 'Settings', exact: true }).evaluate((button) => button.click());
         await page.addStyleTag({ content: 'dialog[open], dialog[open]::backdrop { visibility: hidden }' });
@@ -112,9 +115,13 @@ try {
       await page.waitForTimeout(1700);
       const timing = await page.evaluate(measureGpu);
       const counters = await page.evaluate(() => {
-        const { drawCalls, triangles, renderer, width, height, clockMinutes, shadows, time } = window.__playStats.snapshot();
+        const { drawCalls, triangles, renderer, clockMinutes, shadows, time } = window.__playStats.snapshot();
+        const gl = document.querySelector('canvas.world-canvas').getContext('webgl2');
+        const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
         return { drawCalls, triangles, renderer, width, height, clockMinutes, shadows, time };
       });
+      assert.equal(counters.width, size.width, 'Unexpected WebGL drawing buffer width');
+      assert.equal(counters.height, size.height, 'Unexpected WebGL drawing buffer height');
       if (matchedBeachViews && Math.abs(counters.time - 2) > 1e-6) throw new Error('Beach pose moved during profiling');
       console.log(JSON.stringify({ map, start, view, chrome: browser.version(), ...counters, ...timing }));
     } catch (error) {

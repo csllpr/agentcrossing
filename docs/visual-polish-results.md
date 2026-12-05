@@ -21,6 +21,8 @@ The same route was also captured at midnight to check the moonlit water. [Midnig
 
 ## GPU cost
 
+The 0.50 ms allowance below applied to this milestone at 1280 × 738. Future graphics work uses the [1080p M4 performance targets](rendering-performance.md).
+
 All runs used foreground Chrome 158.0.8127.108 on an Apple M4 at 1280 × 738 and render scale 1. The baseline was `ff58f5e`. For each case, baseline and candidate ran alternately three times, one browser workload at a time. Each run collected 120 valid alternate-frame WebGL timer queries around the shadow and colour draws. The table reports the median of the three run p95s.
 
 For the four captures, the Settings pause held the simulation at 2.00 s while the renderer continued to draw the exact pose. The independent water control used the candidate build with only `client/island-water.js` restored from the baseline. Three more runs on that control estimate the cost of the water changes with the new contact shading and fixture culling present.
